@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+:root {
+  --bg-dark: #070b14;
+  --surface: #0f172a;
+}
+
+html,
+body {
+  background-color: var(--bg-dark);
+  color: #f8fafc;
+  min-height: 100%;
+}
