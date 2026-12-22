@@ -2,8 +2,12 @@ node_modules/
 .next/
 out/
 dist/
+data/
 .env
 .env.local
 .env.*.local
 *.tsbuildinfo
 next-env.d.ts
+
+.vercel
+.env*

@@ -1,10 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { generateNahueReply, type ChatTurn } from "@/modules/ai/responder";
-import { appendActivityLog, getNahueState } from "@/modules/ai/store";
+import {
+  appendActivityLog,
+  findCustomerProfileByPhone,
+  flushNahueStateToCloud,
+  recordCustomerInteraction,
+  syncNahueStateFromCloud,
+} from "@/modules/ai/store";
+
+export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
   let body: {
     customerName?: string;
+    customerPhone?: string;
     messages?: ChatTurn[];
   };
   try {
@@ -29,27 +38,66 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const state = getNahueState();
+  const state = await syncNahueStateFromCloud();
+
+  if (!state.settings.botEnabled) {
+    return NextResponse.json({
+      assistantName: state.settings.assistantName,
+      botEnabled: false,
+      paused: true,
+      reply: `⏸️ El asistente automático de **${state.settings.businessName}** está apagado en este momento desde el panel de ${state.settings.adminName}. Prendelo para reanudar las respuestas automáticas.`,
+      source: "knowledge_base",
+      needsHuman: true,
+      matchedFaqId: null,
+    });
+  }
+
+  const customerKey =
+    body.customerPhone?.trim() ||
+    (body.customerName?.trim()
+      ? `web:${body.customerName.trim().toLowerCase().replace(/\s+/g, "-")}`
+      : "web:visitante");
+  const existingProfile = findCustomerProfileByPhone(customerKey);
+  const initialCustomerName =
+    body.customerName?.trim() || existingProfile?.name || null;
+
   const result = await generateNahueReply({
     messages,
     settings: state.settings,
     faqs: state.faqs,
-    customerName: body.customerName ?? null,
+    catalog: state.catalog,
+    customerName: initialCustomerName,
   });
 
   const lastUser =
     [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
 
+  const resolvedName = result.detectedName || initialCustomerName;
+  const crmCustomer = recordCustomerInteraction({
+    phone: customerKey,
+    name: resolvedName,
+    channel: "web",
+    userMessage: lastUser,
+    replyPreview: result.reply,
+    intent: result.intent ?? "general",
+    interest: result.interest ?? null,
+  });
+
   appendActivityLog({
     channel: "web",
+    role: "customer",
+    fromPhone: crmCustomer.name || customerKey,
     userMessage: lastUser.slice(0, 120),
     replyPreview: result.reply.slice(0, 140),
     source: result.source,
     needsHuman: result.needsHuman,
   });
+  await flushNahueStateToCloud();
 
   return NextResponse.json({
     assistantName: state.settings.assistantName,
+    customerId: crmCustomer.id,
+    customerName: crmCustomer.name,
     ...result,
   });
 }

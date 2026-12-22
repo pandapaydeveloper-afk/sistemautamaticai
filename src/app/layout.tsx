@@ -1,16 +1,10 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-});
-
 export const metadata: Metadata = {
-  title: "Sistema respuesta con IA Nahue",
+  title: "Andino — Asistente Inteligente de Ventas",
   description:
-    "Plataforma de respuestas automáticas multicanal con asistente Nahue, base de conocimiento y webhook WhatsApp.",
+    "Panel de control y asistente conversacional de Andino (sombreros artesanales hechos a mano 100% lana de oveja y pelo de conejo).",
 };
 
 export default function RootLayout({
@@ -20,9 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es" className="dark">
-      <body className={`${plusJakarta.className} antialiased`}>
-        {children}
-      </body>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   );
 }
