@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AndinoLogo3D } from "@/components/AndinoLogo3D";
 import {
   AuditHistorySection,
   type HistorySummaryItem,
@@ -134,10 +135,14 @@ export function NahuelPanel({
   const [budgetAmountInput, setBudgetAmountInput] = useState("");
   const [updatingBudget, setUpdatingBudget] = useState(false);
 
-  // Vinculación WhatsApp por QR (Evolution API)
+  // Vinculación WhatsApp por QR o código numérico (Evolution API)
   const [waQrLoading, setWaQrLoading] = useState(false);
   const [waState, setWaState] = useState<string>("unknown");
   const [waQrBase64, setWaQrBase64] = useState<string | null>(null);
+  const [waPairingCode, setWaPairingCode] = useState<string | null>(null);
+  const [waPairingPhone, setWaPairingPhone] = useState("");
+  const [waConnectedPhone, setWaConnectedPhone] = useState<string | null>(null);
+  const [waConnectedName, setWaConnectedName] = useState<string | null>(null);
   const [waQrError, setWaQrError] = useState<string | null>(null);
   const [waQrNotice, setWaQrNotice] = useState<string | null>(null);
 
@@ -165,29 +170,93 @@ export function NahuelPanel({
     void fetch("/api/panel-auth").catch(() => {});
   }, []);
 
-  // Auto-detecta apenas Nahuel escanea el QR en su celular sin necesidad de tocar nada
+  // Verifica el estado inicial de WhatsApp al abrir el panel
   useEffect(() => {
-    if (!waQrBase64 || waState === "open") return;
-    const timer = window.setInterval(async () => {
+    void fetch("/api/evolution-qr?mode=status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            state?: string;
+            connectedPhone?: string | null;
+            profileName?: string | null;
+          } | null,
+        ) => {
+          if (!data?.state) return;
+          setWaState(data.state);
+          if (data.connectedPhone) setWaConnectedPhone(data.connectedPhone);
+          if (data.profileName) setWaConnectedName(data.profileName);
+        },
+      )
+      .catch(() => {});
+  }, []);
+
+  // Auto-detecta apenas se escanea el QR en el celular sin necesidad de tocar nada
+  useEffect(() => {
+    if ((!waQrBase64 && !waPairingCode) || waState === "open") return;
+    const statusTimer = window.setInterval(async () => {
       try {
         const res = await fetch("/api/evolution-qr?mode=status");
         if (!res.ok) return;
-        const data = (await res.json()) as { state?: string };
+        const data = (await res.json()) as {
+          state?: string;
+          connectedPhone?: string | null;
+          profileName?: string | null;
+        };
         if (data.state === "open") {
           setWaState("open");
           setWaQrBase64(null);
+          setWaPairingCode(null);
           setWaQrNotice(null);
+          setWaConnectedPhone(data.connectedPhone ?? null);
+          setWaConnectedName(data.profileName ?? null);
           setBanner({
             tone: "ok",
-            text: "¡WhatsApp Business de Andino quedó conectado y respondiendo en vivo!",
+            text: `¡WhatsApp vinculado${data.connectedPhone ? ` (${data.connectedPhone})` : ""} y respondiendo en vivo!`,
           });
         }
       } catch {
         // Silencioso en polling
       }
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [waQrBase64, waState]);
+    }, 4000);
+
+    // Renueva el QR automáticamente cada 25 s para que nunca expire antes de escanearlo
+    const refreshTimer = waQrBase64
+      ? window.setInterval(async () => {
+          try {
+            const res = await fetch("/api/evolution-qr");
+            if (!res.ok) return;
+            const data = (await res.json()) as {
+              state?: string;
+              qrBase64?: string | null;
+              connectedPhone?: string | null;
+              profileName?: string | null;
+            };
+            if (data.state === "open") {
+              setWaState("open");
+              setWaQrBase64(null);
+              setWaPairingCode(null);
+              setWaQrNotice(null);
+              setWaConnectedPhone(data.connectedPhone ?? null);
+              setWaConnectedName(data.profileName ?? null);
+              setBanner({
+                tone: "ok",
+                text: `¡WhatsApp vinculado${data.connectedPhone ? ` (${data.connectedPhone})` : ""} y respondiendo en vivo!`,
+              });
+            } else if (data.qrBase64) {
+              setWaQrBase64(data.qrBase64);
+            }
+          } catch {
+            // Silencioso en auto-renovación
+          }
+        }, 25000)
+      : null;
+
+    return () => {
+      window.clearInterval(statusTimer);
+      if (refreshTimer !== null) window.clearInterval(refreshTimer);
+    };
+  }, [waQrBase64, waPairingCode, waState]);
 
   const remainingUsd = Math.max(0, billing.budgetUsd - billing.spentUsd);
   const budgetPct =
@@ -271,20 +340,36 @@ export function NahuelPanel({
     }
   }
 
-  async function handleLoadWhatsappQr(attempt = 1) {
-    setWaQrLoading(true);
+  async function handleLoadWhatsappQr(
+    attempt = 1,
+    opts?: { reset?: boolean; usePairingPhone?: boolean; silent?: boolean },
+  ) {
+    if (!opts?.silent) {
+      setWaQrLoading(true);
+    }
     setWaQrError(null);
-    if (attempt === 1) {
+    if (attempt === 1 && !opts?.silent) {
       setWaQrNotice(
-        "Conectando con el servidor de WhatsApp (si estaba en reposo en Render Free, puede demorar 30–50 s la primera vez)...",
+        opts?.reset
+          ? "Reiniciando sesión de WhatsApp para generar un QR limpio desde cero..."
+          : "Conectando con el servidor de WhatsApp (si estaba en reposo en Render Free, puede demorar 30–50 s la primera vez)...",
       );
     }
     try {
-      const res = await fetch("/api/evolution-qr");
+      const qs = new URLSearchParams();
+      if (opts?.reset) qs.set("reset", "1");
+      if (opts?.usePairingPhone && waPairingPhone.trim()) {
+        qs.set("number", waPairingPhone.trim());
+      }
+      const query = qs.toString() ? `?${qs.toString()}` : "";
+      const res = await fetch(`/api/evolution-qr${query}`);
       const data = (await res.json().catch(() => ({}))) as {
         configured?: boolean;
         state?: string;
         qrBase64?: string | null;
+        pairingCode?: string | null;
+        connectedPhone?: string | null;
+        profileName?: string | null;
         notice?: string;
         error?: string;
       };
@@ -304,24 +389,51 @@ export function NahuelPanel({
           `${data.notice ?? "Despertando servidor gratuito de WhatsApp..."} (intento ${attempt}/6)`,
         );
         window.setTimeout(() => {
-          void handleLoadWhatsappQr(attempt + 1);
-        }, 5000);
+          void handleLoadWhatsappQr(attempt + 1, {
+            usePairingPhone: opts?.usePairingPhone,
+          });
+        }, 4500);
         return;
       }
 
       setWaState(data.state ?? "unknown");
       setWaQrBase64(data.qrBase64 ?? null);
+      setWaPairingCode(data.pairingCode ?? null);
+      setWaConnectedPhone(data.connectedPhone ?? null);
+      setWaConnectedName(data.profileName ?? null);
       setWaQrNotice(data.notice ?? null);
       if (data.state === "open") {
         setBanner({
           tone: "ok",
-          text: "¡WhatsApp Business de Andino está conectado y listo para responder!",
+          text: `¡WhatsApp vinculado${data.connectedPhone ? ` (${data.connectedPhone})` : ""} y listo para responder!`,
         });
       }
       setWaQrLoading(false);
     } catch {
       setWaQrNotice(null);
       setWaQrError("Error de red al consultar Evolution API.");
+      setWaQrLoading(false);
+    }
+  }
+
+  async function handleLogoutWhatsapp() {
+    setWaQrLoading(true);
+    setWaQrError(null);
+    try {
+      const res = await fetch("/api/evolution-qr", { method: "DELETE" });
+      if (res.ok) {
+        setWaState("close");
+        setWaQrBase64(null);
+        setWaPairingCode(null);
+        setWaConnectedPhone(null);
+        setWaConnectedName(null);
+        setWaQrNotice("Cuenta desvinculada. Ya podés generar un nuevo QR para vincular otra cuenta.");
+      } else {
+        setWaQrError("No se pudo desvincular la cuenta actual.");
+      }
+    } catch {
+      setWaQrError("Error de red al desvincular.");
+    } finally {
       setWaQrLoading(false);
     }
   }
@@ -663,16 +775,7 @@ export function NahuelPanel({
       {/* Cabecera de marca Andino */}
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#F08A60]/30 bg-[#133442]/95 px-5 py-4 shadow-[0_16px_48px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:px-6">
         <div className="flex items-center gap-4">
-          <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-[#F08A60]/45 bg-[#133442] shadow-[0_8px_24px_rgba(240,138,96,0.2)] sm:h-24 sm:w-24">
-            <Image
-              src="/andino-logo.png"
-              alt="Logo Andino"
-              width={96}
-              height={96}
-              priority
-              className="h-full w-full object-contain"
-            />
-          </div>
+          <AndinoLogo3D size="md" priority />
           <div className="space-y-1">
             <h1 className="text-xl font-black tracking-tight text-[#FAF4EE] sm:text-2xl">
               {settings.businessName} — Panel de Control
@@ -1042,26 +1145,48 @@ export function NahuelPanel({
             </div>
           </div>
 
-          {/* Tarjeta de Conexión WhatsApp por QR (sin perder chats) */}
+          {/* Tarjeta de Conexión WhatsApp por QR (cualquier WhatsApp / WhatsApp Business) */}
           <section className="space-y-3 rounded-3xl border border-[#F08A60]/30 bg-[#133442]/90 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-[#FAF4EE]">
-                  Conexión WhatsApp Business por QR ({settings.escalationContact})
+                  Conexión WhatsApp / WhatsApp Business por QR
                 </h3>
                 <p className="text-xs text-[#A9C0C9]">
-                  Vinculá tu WhatsApp Business desde{" "}
+                  Vinculá <strong className="text-[#FAF4EE]">cualquier cuenta</strong>{" "}
+                  de WhatsApp o WhatsApp Business desde{" "}
                   <strong className="text-[#FAF4EE]">
                     Dispositivos vinculados
                   </strong>{" "}
-                  (igual que WhatsApp Web, sin borrar ningún chat).
+                  (ideal para testear con tu cuenta antes de entregar).
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {waState === "open" && (
                   <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-200">
-                    ● WhatsApp Conectado
+                    ● Conectado
+                    {waConnectedPhone ? `: ${waConnectedPhone}` : ""}
+                    {waConnectedName ? ` (${waConnectedName})` : ""}
                   </span>
+                )}
+                {waState === "open" ? (
+                  <button
+                    type="button"
+                    disabled={waQrLoading}
+                    onClick={() => void handleLogoutWhatsapp()}
+                    className="cursor-pointer rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
+                  >
+                    Desvincular cuenta
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={waQrLoading}
+                    onClick={() => void handleLoadWhatsappQr(1, { reset: true })}
+                    className="cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-[#FAF4EE] transition hover:bg-white/10 disabled:opacity-50"
+                  >
+                    Reiniciar QR desde cero
+                  </button>
                 )}
                 <button
                   type="button"
@@ -1078,6 +1203,31 @@ export function NahuelPanel({
               </div>
             </div>
 
+            {waState !== "open" && (
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#0B1F28]/60 p-3 text-xs">
+                <span className="text-[#A9C0C9]">
+                  Alternativa sin cámara (código de 8 dígitos):
+                </span>
+                <input
+                  type="text"
+                  value={waPairingPhone}
+                  onChange={(e) => setWaPairingPhone(e.target.value)}
+                  placeholder="Número Business a vincular (ej: 54911...)"
+                  className="min-w-52 flex-1 rounded-xl border border-white/15 bg-[#133442] px-3 py-1.5 font-mono text-xs text-[#FAF4EE]"
+                />
+                <button
+                  type="button"
+                  disabled={waQrLoading || !waPairingPhone.trim()}
+                  onClick={() =>
+                    void handleLoadWhatsappQr(1, { usePairingPhone: true })
+                  }
+                  className="cursor-pointer rounded-xl border border-[#F08A60]/40 bg-[#F08A60]/15 px-3 py-1.5 text-xs font-bold text-[#F5A07C] transition hover:bg-[#F08A60]/25 disabled:opacity-45"
+                >
+                  Pedir código de 8 dígitos
+                </button>
+              </div>
+            )}
+
             {waQrNotice && !waQrError && (
               <p className="rounded-xl border border-[#F08A60]/35 bg-[#F08A60]/10 px-3 py-2 text-xs text-[#FAF4EE]">
                 {waQrNotice}
@@ -1090,29 +1240,45 @@ export function NahuelPanel({
               </p>
             )}
 
+            {waPairingCode && waState !== "open" && (
+              <div className="rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-4 text-center">
+                <p className="text-xs text-emerald-200">
+                  Ingresá este código en tu celular →{" "}
+                  <strong>
+                    Dispositivos vinculados → Vincular con el número de teléfono
+                  </strong>
+                  :
+                </p>
+                <p className="mt-2 font-mono text-2xl font-black tracking-[0.25em] text-[#FAF4EE]">
+                  {waPairingCode}
+                </p>
+              </div>
+            )}
+
             {waQrBase64 && waState !== "open" && (
               <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-[#0B1F28]/85 p-5 text-center sm:flex-row sm:text-left">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={waQrBase64}
-                  alt="Código QR para vincular WhatsApp Business de Andino"
+                  alt="Código QR para vincular WhatsApp Business"
                   className="h-52 w-52 rounded-2xl border-4 border-white bg-white p-1"
                 />
                 <div className="space-y-2 text-xs text-[#C7D6DC]">
                   <p className="text-sm font-extrabold text-[#FAF4EE]">
-                    Escaneá este QR desde {settings.escalationContact}
+                    Escaneá este QR con la cuenta WhatsApp / Business que quieras probar
                   </p>
                   <p>
-                    1. Abrí <strong>WhatsApp Business</strong> en el celular de{" "}
-                    {settings.businessName}.
+                    1. Abrí <strong>WhatsApp</strong> o{" "}
+                    <strong>WhatsApp Business</strong> en tu celular (cualquier
+                    número, no hace falta que sea el de {settings.businessName}).
                   </p>
                   <p>
                     2. Tocá <strong>Menú (⋮ / Configuración) → Dispositivos vinculados → Vincular dispositivo</strong>.
                   </p>
                   <p>
-                    3. Apuntá al código QR: apenas lo escanees, esta pantalla
-                    detectará automáticamente la conexión (si expira tras 30 s,
-                    tocá <strong>Mostrar / Actualizar QR</strong>).
+                    3. Apuntá al QR: se renueva automáticamente cada 25 s para no
+                    expirar y apenas escanees detecta la conexión. Si te da error
+                    al escanear, tocá <strong>Reiniciar QR desde cero</strong>.
                   </p>
                 </div>
               </div>

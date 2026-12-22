@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import {
   type ChangeEvent,
@@ -10,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AndinoLogo3D } from "@/components/AndinoLogo3D";
 import type {
   ActivityLogEntry,
   CatalogItem,
@@ -791,15 +791,7 @@ export function NahueConsole({
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#F08A60]/25 bg-[#133442]/90 px-6 py-4 backdrop-blur-xl">
         <div className="space-y-1">
           <div className="flex items-center gap-3.5">
-            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-[#F08A60]/45 bg-[#133442] shadow-sm">
-              <Image
-                src="/andino-logo.png"
-                alt="Logo Andino"
-                width={64}
-                height={64}
-                className="h-full w-full object-contain"
-              />
-            </div>
+            <AndinoLogo3D size="sm" />
             <h1 className="text-xl font-extrabold text-[#FAF4EE]">
               Andino — Asistente con IA Nahue
             </h1>
