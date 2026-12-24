@@ -606,6 +606,88 @@ export function AndinoStorefront({
                 </div>
               )}
 
+              {/* Video mejorado en Full HD 1080p de clientes reales que ya compraron en Andino */}
+              <section className="mt-8 grid items-center gap-6 rounded-3xl border border-[#F08A60]/30 bg-gradient-to-br from-[#133442]/92 via-[#0F2A36]/90 to-[#0B1F28]/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.45)] backdrop-blur-md lg:grid-cols-12 sm:p-8">
+                <div className="flex justify-center lg:col-span-5">
+                  <div className="relative w-full max-w-[300px] overflow-hidden rounded-[28px] border border-[#F08A60]/45 bg-[#07151C] shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
+                    <div className="flex items-center justify-between border-b border-white/10 bg-[#0B1F28]/90 px-3.5 py-2 text-[10px]">
+                      <span className="font-bold tracking-wider text-[#F5A07C] uppercase">
+                        ✦ Clientes reales
+                      </span>
+                      <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 font-mono font-bold text-emerald-200">
+                        HD 1080p
+                      </span>
+                    </div>
+                    <video
+                      src="/videos/andino-clientes-hd.mp4"
+                      poster="/videos/andino-clientes-poster.jpg"
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="aspect-[9/16] w-full bg-[#07151C] object-cover"
+                    >
+                      Tu navegador no soporta reproducción de video HTML5.
+                    </video>
+                  </div>
+                </div>
+
+                <div className="space-y-4 lg:col-span-7">
+                  <div className="space-y-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-[10px] font-extrabold tracking-widest text-emerald-200 uppercase">
+                      +60 clientes y entregas comprobadas • {initialSettings.instagramHandle || "@andino.jujuy"}
+                    </span>
+                    <h2 className="text-xl font-light tracking-wide text-[#FAF4EE] sm:text-2xl">
+                      De nuestro taller a escuelas, ballets y sombrererías de todo el país
+                    </h2>
+                    <p className="text-xs leading-relaxed text-[#D7E2E6] sm:text-sm">
+                      Mirá las entregas reales, los mensajes de quienes ya recibieron sus sombreros y campanas de fieltro, y cómo cerramos el año con los estantes vacíos gracias a su confianza. Video remasterizado en <strong className="text-[#FAF4EE]">Full HD 1080×1920</strong> para que aprecies cada detalle.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-2xl border border-white/10 bg-[#0B1F28]/75 p-3.5 text-xs">
+                      <p className="font-bold text-[#F5A07C]">
+                        &ldquo;Llegaron!!!! Están bellísimos 😍&rdquo;
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#C7D6DC]">
+                        &ldquo;Espectacular trabajo, seguramente volveremos a comprarles&rdquo; — Pedido recibido en mesa completa.
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-white/10 bg-[#0B1F28]/75 p-3.5 text-xs">
+                      <p className="font-bold text-cyan-200">
+                        Ballets y pedidos de hasta 44 sombreros
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#C7D6DC]">
+                        Escuela de Folklore de Añelo, Ballet Bombo Legüero de Dolores y talleres de sombrerería.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <a
+                      href="https://www.instagram.com/andino.jujuy/reel/DgkPPZlJpM9/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 rounded-xl border border-pink-400/40 bg-pink-500/15 px-4 py-2 text-xs font-bold text-[#FAF4EE] transition hover:bg-pink-500/25"
+                    >
+                      <span>Ver Reel original en Instagram ↗</span>
+                    </a>
+                    {initialSettings.wholesaleEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPurchaseMode("mayorista");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        className="cursor-pointer rounded-xl bg-gradient-to-r from-[#F08A60] to-[#F5A07C] px-4 py-2 text-xs font-extrabold text-[#0B1F28] transition hover:brightness-105"
+                      >
+                        Cotizar pedido mayorista →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </section>
+
               {/* Sección Quiénes somos — Identidad real de @andino.jujuy debajo de los productos */}
               <section className="mt-8 space-y-5 rounded-3xl border border-white/12 bg-[#133442]/82 p-6 backdrop-blur-md sm:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-5">
