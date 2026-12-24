@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { AndinoLogo3D } from "@/components/AndinoLogo3D";
 
 export function PanelLogin() {
   const [username, setUsername] = useState("");
@@ -42,16 +43,7 @@ export function PanelLogin() {
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
       <div className="space-y-6 rounded-[28px] border border-[#F08A60]/25 bg-[#133442]/90 p-7 shadow-[0_24px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl sm:p-8">
         <div className="space-y-3 text-center">
-          <div className="mx-auto flex h-32 w-32 items-center justify-center overflow-hidden rounded-3xl border border-[#F08A60]/45 bg-[#133442] shadow-[0_14px_38px_rgba(240,138,96,0.22)] sm:h-36 sm:w-36">
-            <Image
-              src="/andino-logo.png"
-              alt="Logo Andino"
-              width={144}
-              height={144}
-              priority
-              className="h-full w-full object-contain"
-            />
-          </div>
+          <AndinoLogo3D size="lg" priority className="mx-auto" />
           <div className="space-y-1">
             <h1 className="text-xl font-extrabold tracking-tight text-[#FAF4EE]">
               Panel de Control — Andino

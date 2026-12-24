@@ -4,20 +4,31 @@ import {
   adjustCatalogStockFromUi,
   applyAdminOperations,
   deleteCatalogItemFromUi,
+  deleteClubMemberFromUi,
   deleteFaqItem,
+  deleteMembershipTierFromUi,
   flushNahueStateToCloud,
   getRecoverableCustomers,
   revertChangeById,
+  seedDemoCatalogFromUi,
   setBotEnabledFromUi,
+  settleMemberCreditsFromUi,
   syncNahueStateFromCloud,
   toggleCatalogItemFromUi,
+  toggleClubMemberStatusFromUi,
   toggleFaqItem,
+  toggleMembershipTierFromUi,
   updateCustomerFromUi,
   updateNahueSettings,
   updateOpenAiBudgetFromUi,
+  updateStoreOrderStatusFromUi,
   upsertCatalogItemFromUi,
+  upsertClubMemberFromUi,
+  upsertMembershipTierFromUi,
+  type ClubMemberStatus,
   type CustomerStage,
   type NahueSettings,
+  type StoreOrderStatus,
 } from "@/modules/ai/store";
 import { getPanelSession } from "@/modules/auth/panelAuth";
 
@@ -31,6 +42,9 @@ export async function GET() {
     faqs: state.faqs,
     customers: state.customers,
     recoverableIds,
+    membershipTiers: state.membershipTiers,
+    clubMembers: state.clubMembers,
+    orders: state.orders,
     pausedPhones: state.pausedPhones,
     pendingActions: Object.values(state.pendingActions),
     history: state.history.map((h) => ({
@@ -74,9 +88,48 @@ export async function POST(request: NextRequest) {
       | "adjust_catalog_stock"
       | "toggle_catalog"
       | "delete_catalog"
+      | "seed_demo_catalog"
+      | "upsert_tier"
+      | "toggle_tier"
+      | "delete_tier"
+      | "upsert_member"
+      | "toggle_member"
+      | "delete_member"
+      | "settle_member_credits"
+      | "update_order_status"
       | "update_customer"
       | "toggle_pause_phone"
       | "revert_change";
+    tier?: {
+      id?: string;
+      name?: string;
+      badge?: string;
+      monthlyPrice?: number;
+      annualPrice?: number;
+      discountPercent?: number;
+      affiliateCommissionPercent?: number;
+      freeShipping?: boolean;
+      earlyAccessHours?: number;
+      perks?: string[];
+      active?: boolean;
+    };
+    tierId?: string;
+    member?: {
+      id?: string;
+      name?: string;
+      phone?: string;
+      email?: string;
+      tierId?: string;
+      referralCode?: string;
+      billingCycle?: "mensual" | "anual";
+      status?: ClubMemberStatus;
+      referredByCode?: string | null;
+      notes?: string;
+    };
+    memberId?: string;
+    memberStatus?: ClubMemberStatus;
+    orderId?: string;
+    orderStatus?: StoreOrderStatus;
     botEnabled?: boolean;
     budgetMode?: "add_topup" | "set_remaining";
     amountUsd?: number;
@@ -87,6 +140,7 @@ export async function POST(request: NextRequest) {
       id?: string;
       name?: string;
       price?: number;
+      wholesalePrice?: number | null;
       category?: string;
       description?: string;
       specs?: string;
@@ -161,6 +215,13 @@ export async function POST(request: NextRequest) {
       id: body.catalogItem.id,
       name,
       price,
+      wholesalePrice:
+        typeof body.catalogItem.wholesalePrice === "number" &&
+        body.catalogItem.wholesalePrice > 0
+          ? body.catalogItem.wholesalePrice
+          : body.catalogItem.wholesalePrice === null
+            ? null
+            : undefined,
       category: body.catalogItem.category,
       description: body.catalogItem.description,
       specs: body.catalogItem.specs,
@@ -278,6 +339,118 @@ export async function POST(request: NextRequest) {
     });
     await flushNahueStateToCloud();
     return NextResponse.json(reverted, { status: reverted.ok ? 200 : 400 });
+  }
+
+  if (body.action === "seed_demo_catalog") {
+    const catalog = seedDemoCatalogFromUi();
+    await flushNahueStateToCloud();
+    return NextResponse.json({ catalog });
+  }
+
+  if (body.action === "upsert_tier" && body.tier) {
+    const name = (body.tier.name ?? "").trim();
+    if (name.length < 2) {
+      return NextResponse.json(
+        { error: "Ingresá un nombre para el plan de membresía." },
+        { status: 400 },
+      );
+    }
+    const tier = upsertMembershipTierFromUi({
+      id: body.tier.id,
+      name,
+      badge: body.tier.badge,
+      monthlyPrice: Number(body.tier.monthlyPrice ?? 0),
+      annualPrice:
+        typeof body.tier.annualPrice === "number"
+          ? body.tier.annualPrice
+          : undefined,
+      discountPercent: Number(body.tier.discountPercent ?? 0),
+      affiliateCommissionPercent: Number(
+        body.tier.affiliateCommissionPercent ?? 0,
+      ),
+      freeShipping: Boolean(body.tier.freeShipping),
+      earlyAccessHours: Number(body.tier.earlyAccessHours ?? 0),
+      perks: Array.isArray(body.tier.perks) ? body.tier.perks : undefined,
+      active: body.tier.active,
+    });
+    await flushNahueStateToCloud();
+    return NextResponse.json({ tier }, { status: 201 });
+  }
+
+  if (body.action === "toggle_tier" && body.tierId) {
+    const updated = toggleMembershipTierFromUi(body.tierId);
+    if (!updated) {
+      return NextResponse.json({ error: "Plan no encontrado." }, { status: 404 });
+    }
+    await flushNahueStateToCloud();
+    return NextResponse.json({ tier: updated });
+  }
+
+  if (body.action === "delete_tier" && body.tierId) {
+    const ok = deleteMembershipTierFromUi(body.tierId);
+    await flushNahueStateToCloud();
+    return NextResponse.json({ ok });
+  }
+
+  if (body.action === "upsert_member" && body.member) {
+    const name = (body.member.name ?? "").trim();
+    const phone = (body.member.phone ?? "").trim();
+    if (name.length < 2 || phone.replace(/\D/g, "").length < 6) {
+      return NextResponse.json(
+        { error: "Ingresá nombre y WhatsApp válido para el socio." },
+        { status: 400 },
+      );
+    }
+    const member = upsertClubMemberFromUi({
+      id: body.member.id,
+      name,
+      phone,
+      email: body.member.email,
+      tierId: body.member.tierId ?? "tier-socio-clasico",
+      referralCode: body.member.referralCode,
+      billingCycle: body.member.billingCycle,
+      status: body.member.status,
+      referredByCode: body.member.referredByCode,
+      notes: body.member.notes,
+    });
+    await flushNahueStateToCloud();
+    return NextResponse.json({ member }, { status: 201 });
+  }
+
+  if (body.action === "toggle_member" && body.memberId) {
+    const updated = toggleClubMemberStatusFromUi(
+      body.memberId,
+      body.memberStatus,
+    );
+    if (!updated) {
+      return NextResponse.json({ error: "Socio no encontrado." }, { status: 404 });
+    }
+    await flushNahueStateToCloud();
+    return NextResponse.json({ member: updated });
+  }
+
+  if (body.action === "delete_member" && body.memberId) {
+    const ok = deleteClubMemberFromUi(body.memberId);
+    await flushNahueStateToCloud();
+    return NextResponse.json({ ok });
+  }
+
+  if (body.action === "settle_member_credits" && body.memberId) {
+    const settled = settleMemberCreditsFromUi(body.memberId);
+    if (!settled.member) {
+      return NextResponse.json({ error: "Socio no encontrado." }, { status: 404 });
+    }
+    await flushNahueStateToCloud();
+    return NextResponse.json(settled);
+  }
+
+  if (body.action === "update_order_status" && body.orderId && body.orderStatus) {
+    const updated = updateStoreOrderStatusFromUi(body.orderId, body.orderStatus);
+    if (!updated) {
+      return NextResponse.json({ error: "Pedido no encontrado." }, { status: 404 });
+    }
+    await flushNahueStateToCloud();
+    return NextResponse.json({ order: updated });
   }
 
   return NextResponse.json({ error: "Acción inválida." }, { status: 400 });
