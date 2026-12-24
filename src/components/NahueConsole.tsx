@@ -789,7 +789,7 @@ export function NahueConsole({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#F08A60]/25 bg-[#133442]/90 px-6 py-4 backdrop-blur-xl">
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#F08A60]/25 bg-[#133442]/95 px-6 py-4">
         <div className="space-y-1">
           <div className="flex items-center gap-3.5">
             <AndinoLogo3D size="sm" />

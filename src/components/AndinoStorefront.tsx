@@ -292,7 +292,7 @@ export function AndinoStorefront({
                 ? "border-[#F08A60] bg-[#F08A60] text-[#0B1F28]"
                 : totalItemsInCart > 0
                   ? "border-[#F08A60] bg-[#F08A60] text-[#0B1F28] shadow-[0_6px_18px_rgba(240,138,96,0.35)]"
-                  : "border-white/15 bg-white/5 text-[#FAF4EE] backdrop-blur-md hover:bg-white/10"
+                  : "border-white/15 bg-[#133442]/85 text-[#FAF4EE] hover:bg-[#173d4d]"
             }`}
           >
             Carrito ({totalItemsInCart})
@@ -302,7 +302,7 @@ export function AndinoStorefront({
           </button>
           <Link
             href="/panel"
-            className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-medium tracking-wide text-[#C7D6DC] backdrop-blur-md transition hover:border-white/30 hover:text-white"
+            className="rounded-full border border-white/15 bg-[#133442]/85 px-3.5 py-1.5 text-xs font-medium tracking-wide text-[#C7D6DC] transition hover:border-white/30 hover:text-white"
           >
             Panel →
           </Link>
@@ -473,6 +473,8 @@ export function AndinoStorefront({
                             <img
                               src={item.imageUrl}
                               alt={item.name}
+                              loading="lazy"
+                              decoding="async"
                               className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                             />
                           ) : (
@@ -607,7 +609,7 @@ export function AndinoStorefront({
               )}
 
               {/* Video mejorado en Full HD 1080p de clientes reales que ya compraron en Andino */}
-              <section className="mt-8 grid items-center gap-6 rounded-3xl border border-[#F08A60]/30 bg-gradient-to-br from-[#133442]/92 via-[#0F2A36]/90 to-[#0B1F28]/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.45)] backdrop-blur-md lg:grid-cols-12 sm:p-8">
+              <section className="mt-8 grid items-center gap-6 rounded-3xl border border-[#F08A60]/30 bg-gradient-to-br from-[#133442]/95 via-[#0F2A36]/95 to-[#0B1F28]/98 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.45)] lg:grid-cols-12 sm:p-8">
                 <div className="flex justify-center lg:col-span-5">
                   <div className="relative w-full max-w-[300px] overflow-hidden rounded-[28px] border border-[#F08A60]/45 bg-[#07151C] shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
                     <div className="flex items-center justify-between border-b border-white/10 bg-[#0B1F28]/90 px-3.5 py-2 text-[10px]">
@@ -623,7 +625,7 @@ export function AndinoStorefront({
                       poster="/videos/andino-clientes-poster.jpg"
                       controls
                       playsInline
-                      preload="metadata"
+                      preload="none"
                       className="aspect-[9/16] w-full bg-[#07151C] object-cover"
                     >
                       Tu navegador no soporta reproducción de video HTML5.
@@ -689,7 +691,7 @@ export function AndinoStorefront({
               </section>
 
               {/* Sección Quiénes somos — Identidad real de @andino.jujuy debajo de los productos */}
-              <section className="mt-8 space-y-5 rounded-3xl border border-white/12 bg-[#133442]/82 p-6 backdrop-blur-md sm:p-8">
+              <section className="mt-8 space-y-5 rounded-3xl border border-white/12 bg-[#133442]/92 p-6 sm:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-5">
                   <div className="max-w-2xl space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1273,7 +1275,7 @@ export function AndinoStorefront({
       )}
 
       {/* Pie de marca: Panda Developer + WhatsApp para solicitar proyectos */}
-      <footer className="mt-10 flex flex-col items-center justify-between gap-4 rounded-3xl border border-white/10 bg-[#0B1F28]/85 px-6 py-5 backdrop-blur-md sm:flex-row">
+      <footer className="mt-10 flex flex-col items-center justify-between gap-4 rounded-3xl border border-white/10 bg-[#0B1F28]/95 px-6 py-5 sm:flex-row">
         <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
           <Image
             src="/panda-developer-logo.png"
@@ -1317,7 +1319,7 @@ export function AndinoStorefront({
       {/* Barra fija inferior cuando ya agregaste productos en Paso 1 */}
       {step === "products" && totalItemsInCart > 0 && (
         <div className="fixed inset-x-0 bottom-4 z-40 mx-auto max-w-2xl px-4">
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#F08A60]/60 bg-[#0B1F28]/95 px-4 py-3 shadow-[0_16px_44px_rgba(0,0,0,0.6)] backdrop-blur-xl">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#F08A60]/60 bg-[#0B1F28]/96 px-4 py-3 shadow-[0_16px_44px_rgba(0,0,0,0.6)]">
             <div className="text-xs">
               <p className="font-extrabold text-[#FAF4EE]">
                 {totalItemsInCart}{" "}

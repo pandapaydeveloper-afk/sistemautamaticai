@@ -3,8 +3,10 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Fondo atmosférico global que reacciona suavemente a 60fps al movimiento
- * del puntero (y respeta prefers-reduced-motion sin re-renderizar React).
+ * Fondo atmosférico global de ultra bajo costo GPU/CPU:
+ * - Usa gradientes radiales pre-difuminados (cero `filter: blur(120px)` en vivo).
+ * - Solo muta `transform: translate3d(...)` en capas compositor.
+ * - Detiene el loop `requestAnimationFrame` automáticamente cuando el puntero se estabiliza.
  */
 export function ReactiveAmbientBackground() {
   const primaryGlowRef = useRef<HTMLDivElement | null>(null);
@@ -24,60 +26,67 @@ export function ReactiveAmbientBackground() {
     let targetY = 0.35;
     let currentX = 0.5;
     let currentY = 0.35;
-    let lastMovedAt = 0;
     let rafId = 0;
+
+    const applyTransforms = (cx: number, cy: number) => {
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 800;
+      const px = cx * vw;
+      const py = cy * vh;
+
+      if (primaryGlowRef.current) {
+        primaryGlowRef.current.style.transform = `translate3d(${(px - 360).toFixed(1)}px, ${(py - 360).toFixed(1)}px, 0)`;
+      }
+
+      if (secondaryGlowRef.current) {
+        const invX = (1 - cx * 0.7) * vw;
+        const invY = (1 - cy * 0.65) * vh;
+        secondaryGlowRef.current.style.transform = `translate3d(${(invX - 380).toFixed(1)}px, ${(invY - 380).toFixed(1)}px, 0)`;
+      }
+
+      if (spotlightRef.current) {
+        spotlightRef.current.style.transform = `translate3d(${(px - 260).toFixed(1)}px, ${(py - 260).toFixed(1)}px, 0)`;
+      }
+    };
+
+    const tick = () => {
+      const dx = targetX - currentX;
+      const dy = targetY - currentY;
+      currentX += dx * 0.1;
+      currentY += dy * 0.1;
+
+      applyTransforms(currentX, currentY);
+
+      if (Math.abs(dx) < 0.0008 && Math.abs(dy) < 0.0008) {
+        rafId = 0;
+        return;
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const scheduleTick = () => {
+      if (rafId === 0 && !document.hidden) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
 
     const handlePointerMove = (e: PointerEvent) => {
       const vw = window.innerWidth || 1;
       const vh = window.innerHeight || 1;
       targetX = Math.max(0, Math.min(1, e.clientX / vw));
       targetY = Math.max(0, Math.min(1, e.clientY / vh));
-      lastMovedAt = performance.now();
+      scheduleTick();
     };
 
+    applyTransforms(currentX, currentY);
     window.addEventListener("pointermove", handlePointerMove, { passive: true });
-
-    const tick = (now: number) => {
-      const idleSeconds = (now - lastMovedAt) / 1000;
-      const driftX =
-        lastMovedAt === 0 || idleSeconds > 4
-          ? 0.5 + Math.sin(now * 0.00042) * 0.16
-          : targetX;
-      const driftY =
-        lastMovedAt === 0 || idleSeconds > 4
-          ? 0.38 + Math.cos(now * 0.00033) * 0.14
-          : targetY;
-
-      currentX += (driftX - currentX) * 0.065;
-      currentY += (driftY - currentY) * 0.065;
-
-      const vw = window.innerWidth || 1280;
-      const vh = window.innerHeight || 800;
-      const px = currentX * vw;
-      const py = currentY * vh;
-
-      if (primaryGlowRef.current) {
-        primaryGlowRef.current.style.transform = `translate3d(${(px - 340).toFixed(1)}px, ${(py - 340).toFixed(1)}px, 0)`;
-      }
-
-      if (secondaryGlowRef.current) {
-        const invX = (1 - currentX * 0.7) * vw;
-        const invY = (1 - currentY * 0.65) * vh;
-        secondaryGlowRef.current.style.transform = `translate3d(${(invX - 360).toFixed(1)}px, ${(invY - 360).toFixed(1)}px, 0)`;
-      }
-
-      if (spotlightRef.current) {
-        spotlightRef.current.style.background = `radial-gradient(520px circle at ${px.toFixed(0)}px ${py.toFixed(0)}px, rgba(240, 138, 96, 0.11), rgba(40, 128, 158, 0.07) 42%, transparent 74%)`;
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
 
     return () => {
       window.removeEventListener("pointermove", handlePointerMove);
-      window.cancelAnimationFrame(rafId);
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+      }
     };
   }, []);
 
@@ -86,9 +95,9 @@ export function ReactiveAmbientBackground() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07151C]"
     >
-      {/* Textura sutil arquitectónica */}
+      {/* Textura sutil arquitectónica sin costo de repintado */}
       <div
-        className="absolute inset-0 opacity-30"
+        className="absolute inset-0 opacity-25"
         style={{
           backgroundImage:
             "radial-gradient(rgba(250, 244, 238, 0.08) 1px, transparent 1px)",
@@ -96,30 +105,38 @@ export function ReactiveAmbientBackground() {
         }}
       />
 
-      {/* Orbe cálido terracota que sigue el puntero */}
+      {/* Orbe cálido terracota pre-difuminado */}
       <div
         ref={primaryGlowRef}
-        className="absolute top-0 left-0 h-[680px] w-[680px] rounded-full blur-[110px]"
+        className="absolute top-0 left-0 h-[720px] w-[720px] rounded-full"
         style={{
           willChange: "transform",
           background:
-            "radial-gradient(circle, rgba(240, 138, 96, 0.24) 0%, rgba(240, 138, 96, 0.07) 45%, transparent 72%)",
+            "radial-gradient(circle, rgba(240, 138, 96, 0.19) 0%, rgba(240, 138, 96, 0.06) 38%, transparent 68%)",
         }}
       />
 
       {/* Orbe petróleo / violeta en paralaje inverso */}
       <div
         ref={secondaryGlowRef}
-        className="absolute top-0 left-0 h-[720px] w-[720px] rounded-full blur-[120px]"
+        className="absolute top-0 left-0 h-[760px] w-[760px] rounded-full"
         style={{
           willChange: "transform",
           background:
-            "radial-gradient(circle, rgba(38, 124, 153, 0.28) 0%, rgba(183, 132, 255, 0.08) 48%, transparent 74%)",
+            "radial-gradient(circle, rgba(38, 124, 153, 0.22) 0%, rgba(183, 132, 255, 0.07) 42%, transparent 70%)",
         }}
       />
 
-      {/* Halo nítido directo bajo el puntero */}
-      <div ref={spotlightRef} className="absolute inset-0" />
+      {/* Halo directo movido solo por transform */}
+      <div
+        ref={spotlightRef}
+        className="absolute top-0 left-0 h-[520px] w-[520px] rounded-full"
+        style={{
+          willChange: "transform",
+          background:
+            "radial-gradient(circle, rgba(240, 138, 96, 0.11) 0%, rgba(40, 128, 158, 0.06) 40%, transparent 70%)",
+        }}
+      />
     </div>
   );
 }

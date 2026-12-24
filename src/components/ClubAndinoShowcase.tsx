@@ -206,7 +206,7 @@ export function ClubAndinoShowcase({
         <button
           type="button"
           onClick={onBackToProducts}
-          className="cursor-pointer rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-[#FAF4EE] backdrop-blur-md transition hover:border-white/30"
+          className="cursor-pointer rounded-full border border-white/15 bg-[#133442]/85 px-4 py-2 text-xs font-medium text-[#FAF4EE] transition hover:border-white/30"
         >
           ← Volver a los sombreros
         </button>

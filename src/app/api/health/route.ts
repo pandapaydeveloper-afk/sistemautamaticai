@@ -10,7 +10,7 @@ import {
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const state = await syncNahueStateFromCloud();
+  const state = await syncNahueStateFromCloud({ maxAgeMs: 2500 });
   const providers = getConfiguredProviders();
   const openAiCheck =
     searchParams.get("checkOpenAi") === "1"

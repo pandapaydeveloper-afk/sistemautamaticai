@@ -9,7 +9,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const state = await syncNahueStateFromCloud();
+  const state = await syncNahueStateFromCloud({ maxAgeMs: 2500 });
   const providers = getConfiguredProviders();
   const configuredAdminPhones = getConfiguredAdminPhones(state.settings);
   const whatsappConfigured = Boolean(

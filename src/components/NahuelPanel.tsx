@@ -915,7 +915,7 @@ export function NahuelPanel({
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:py-8">
       {/* Cabecera de marca Andino */}
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#F08A60]/30 bg-[#133442]/95 px-5 py-4 shadow-[0_16px_48px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[#F08A60]/30 bg-[#133442]/95 px-5 py-4 shadow-[0_16px_48px_rgba(0,0,0,0.35)] sm:px-6">
         <div className="flex items-center gap-4">
           <AndinoLogo3D size="md" priority />
           <div className="space-y-1">

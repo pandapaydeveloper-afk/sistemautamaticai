@@ -102,27 +102,37 @@ body {
 @keyframes pageCinemaEnter {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.992);
-    filter: blur(5px);
+    transform: translate3d(0, 12px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes storeStepEnter {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.988);
-    filter: blur(4px);
+    transform: translate3d(0, 12px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
+    transform: translate3d(0, 0, 0);
   }
+}
+
+@keyframes andino3dFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(2deg) rotateY(-4deg);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) rotateX(-2deg) rotateY(4deg);
+  }
+}
+
+.andino-3d-float {
+  animation: andino3dFloat 6s ease-in-out infinite;
 }
 
 @keyframes storeModeSwap {

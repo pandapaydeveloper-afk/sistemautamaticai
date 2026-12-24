@@ -30,8 +30,9 @@ const SIZE_CONFIG: Record<
 };
 
 /**
- * Isotipo tridimensional de Andino (sin texto interior ni animaciones de reflejo),
- * manteniendo volumen 3D y movimiento orgánico sutil.
+ * Isotipo tridimensional de Andino:
+ * - Usa animación CSS pura en reposo (sin rAF permanente a 60fps).
+ * - Solo activa interpolación rAF mientras el puntero interactúa encima.
  */
 export function AndinoLogo3D({
   size = "md",
@@ -44,82 +45,70 @@ export function AndinoLogo3D({
 }) {
   const cfg = SIZE_CONFIG[size];
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const shadowRef = useRef<HTMLDivElement | null>(null);
 
-  const pointerTarget = useRef<{ active: boolean; nx: number; ny: number }>({
+  const stateRef = useRef({
     active: false,
-    nx: 0,
-    ny: 0,
+    targetRx: 0,
+    targetRy: 0,
+    currentRx: 0,
+    currentRy: 0,
+    rafId: 0,
   });
 
   useEffect(() => {
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const st = stateRef.current;
+    return () => {
+      if (st.rafId !== 0) {
+        window.cancelAnimationFrame(st.rafId);
+      }
+    };
+  }, []);
 
-    if (prefersReduced) {
-      return;
+  function runTiltStep() {
+    const st = stateRef.current;
+    st.currentRx += (st.targetRx - st.currentRx) * 0.14;
+    st.currentRy += (st.targetRy - st.currentRy) * 0.14;
+
+    if (cardRef.current) {
+      if (
+        !st.active &&
+        Math.abs(st.currentRx) < 0.05 &&
+        Math.abs(st.currentRy) < 0.05
+      ) {
+        cardRef.current.style.transform = "";
+        st.currentRx = 0;
+        st.currentRy = 0;
+        st.rafId = 0;
+        return;
+      }
+      cardRef.current.style.transform = `translate3d(0, -2px, 0) rotateX(${st.currentRx.toFixed(2)}deg) rotateY(${st.currentRy.toFixed(2)}deg)`;
     }
 
-    let rafId = 0;
-    let currentRx = 0;
-    let currentRy = 0;
-    let currentFloat = 0;
-    const start = performance.now();
+    st.rafId = window.requestAnimationFrame(runTiltStep);
+  }
 
-    const tick = (now: number) => {
-      const elapsed = (now - start) / 1000;
-
-      // Movimiento autónomo suave en figura-8 + respiración vertical leve
-      const autoRy = Math.sin(elapsed * 1.15) * 7.5;
-      const autoRx = Math.cos(elapsed * 0.85) * 5.2;
-      const autoFloat = Math.sin(elapsed * 1.45) * 2.5;
-
-      const targetRy = pointerTarget.current.active
-        ? autoRy * 0.35 + pointerTarget.current.nx * 12
-        : autoRy;
-      const targetRx = pointerTarget.current.active
-        ? autoRx * 0.35 - pointerTarget.current.ny * 10
-        : autoRx;
-      const targetFloat = pointerTarget.current.active
-        ? autoFloat * 0.5 - 2
-        : autoFloat;
-
-      currentRx += (targetRx - currentRx) * 0.085;
-      currentRy += (targetRy - currentRy) * 0.085;
-      currentFloat += (targetFloat - currentFloat) * 0.085;
-
-      if (cardRef.current) {
-        cardRef.current.style.transform = `translate3d(0, ${currentFloat.toFixed(2)}px, 0) rotateX(${currentRx.toFixed(2)}deg) rotateY(${currentRy.toFixed(2)}deg)`;
-      }
-
-      if (shadowRef.current) {
-        const sx = (-currentRy * 0.75).toFixed(2);
-        const sy = (10 + currentRx * 0.55 - currentFloat * 0.4).toFixed(2);
-        shadowRef.current.style.transform = `translate3d(${sx}px, ${sy}px, -12px) scale(0.92)`;
-      }
-
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, []);
+  function scheduleTilt() {
+    if (stateRef.current.rafId === 0) {
+      stateRef.current.rafId = window.requestAnimationFrame(runTiltStep);
+    }
+  }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
     const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-    pointerTarget.current = {
-      active: true,
-      nx: Math.max(-1, Math.min(1, nx)),
-      ny: Math.max(-1, Math.min(1, ny)),
-    };
+    stateRef.current.active = true;
+    stateRef.current.targetRy = Math.max(-1, Math.min(1, nx)) * 12;
+    stateRef.current.targetRx = -Math.max(-1, Math.min(1, ny)) * 10;
+    scheduleTilt();
   }
 
   function handlePointerLeave() {
-    pointerTarget.current = { active: false, nx: 0, ny: 0 };
+    stateRef.current.active = false;
+    stateRef.current.targetRx = 0;
+    stateRef.current.targetRy = 0;
+    scheduleTilt();
   }
 
   return (
@@ -129,18 +118,21 @@ export function AndinoLogo3D({
       className={`relative shrink-0 select-none ${cfg.box} ${className}`}
       style={{ perspective: "820px" }}
     >
-      {/* Sombra proyectada dinámica */}
+      {/* Sombra proyectada ligera sin Gaussian blur por frame */}
       <div
-        ref={shadowRef}
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-1 ${cfg.radius} bg-black/60 blur-md`}
-        style={{ transform: "translate3d(0, 10px, -12px) scale(0.92)" }}
+        className={`pointer-events-none absolute inset-1 ${cfg.radius}`}
+        style={{
+          transform: "translate3d(0, 10px, -12px) scale(0.92)",
+          background:
+            "radial-gradient(circle, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.2) 60%, transparent 100%)",
+        }}
       />
 
       {/* Placa 3D con volumen */}
       <div
         ref={cardRef}
-        className={`relative h-full w-full ${cfg.radius}`}
+        className={`andino-3d-float relative h-full w-full ${cfg.radius}`}
         style={{
           transformStyle: "preserve-3d",
           willChange: "transform",

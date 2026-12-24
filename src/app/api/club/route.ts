@@ -7,7 +7,7 @@ import {
 } from "@/modules/ai/store";
 
 export async function GET(request: NextRequest) {
-  const state = await syncNahueStateFromCloud();
+  const state = await syncNahueStateFromCloud({ maxAgeMs: 2500 });
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const phone = searchParams.get("phone");
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const state = await syncNahueStateFromCloud();
+  const state = await syncNahueStateFromCloud({ maxAgeMs: 2500 });
   if (!state.settings.clubEnabled) {
     return NextResponse.json(
       { error: "Las altas de Club Andino están pausadas temporalmente." },

@@ -570,6 +570,7 @@ const initialState: NahueState = {
 const globalForNahue = globalThis as unknown as {
   __nahueStore?: NahueState;
   __nahueStorePath?: string;
+  __nahueLastCloudSyncAt?: number;
 };
 
 interface RedisRestConfig {
@@ -811,10 +812,22 @@ export function getNahueState(): NahueState {
  * Sincroniza el estado desde Redis en la nube (Upstash / Vercel KV) antes de atender una request serverless.
  * En desarrollo local sin Redis devuelve directamente el estado del archivo local.
  */
-export async function syncNahueStateFromCloud(): Promise<NahueState> {
+export async function syncNahueStateFromCloud(options?: {
+  maxAgeMs?: number;
+}): Promise<NahueState> {
   const cfg = getRedisRestConfig();
   if (!cfg) {
     return getNahueState();
+  }
+
+  const maxAgeMs = options?.maxAgeMs ?? 0;
+  if (
+    maxAgeMs > 0 &&
+    globalForNahue.__nahueStore &&
+    typeof globalForNahue.__nahueLastCloudSyncAt === "number" &&
+    Date.now() - globalForNahue.__nahueLastCloudSyncAt < maxAgeMs
+  ) {
+    return globalForNahue.__nahueStore;
   }
 
   try {
@@ -832,6 +845,7 @@ export async function syncNahueStateFromCloud(): Promise<NahueState> {
         const parsed = JSON.parse(data.result) as Partial<NahueState>;
         globalForNahue.__nahueStore = hydrateState(parsed);
         globalForNahue.__nahueStorePath = resolveDbPath();
+        globalForNahue.__nahueLastCloudSyncAt = Date.now();
         return globalForNahue.__nahueStore;
       }
       // Primera inicialización en la nube: sembramos el estado inicial
@@ -864,6 +878,9 @@ export async function flushNahueStateToCloud(): Promise<boolean> {
       body: JSON.stringify(["SET", cfg.key, JSON.stringify(state)]),
       cache: "no-store",
     });
+    if (res.ok) {
+      globalForNahue.__nahueLastCloudSyncAt = Date.now();
+    }
     return res.ok;
   } catch (err) {
     console.error("[Nahue Cloud Flush Error]", err);
@@ -1243,7 +1260,7 @@ function recordHistoryEntry(
     previousSnapshot: params.previousSnapshot,
   };
   state.history.unshift(entry);
-  state.history = state.history.slice(0, 60);
+  state.history = state.history.slice(0, 25);
   return entry;
 }
 
