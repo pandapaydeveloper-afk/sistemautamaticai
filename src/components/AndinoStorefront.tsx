@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { AndinoIntroSplash } from "@/components/AndinoIntroSplash";
 import { AndinoLogo3D } from "@/components/AndinoLogo3D";
 import { ClubAndinoShowcase } from "@/components/ClubAndinoShowcase";
 import type {
@@ -38,6 +39,14 @@ export function AndinoStorefront({
   mercadoPagoConfigured: boolean;
 }) {
   const [step, setStep] = useState<"products" | "checkout" | "club">("products");
+  const [introStage, setIntroStage] = useState<"spinning" | "docking" | "done">(
+    "spinning",
+  );
+  const logoSlotRef = useRef<HTMLButtonElement | null>(null);
+  const handleIntroStageChange = useCallback(
+    (next: "spinning" | "docking" | "done") => setIntroStage(next),
+    [],
+  );
   const [purchaseMode, setPurchaseMode] =
     useState<StorePurchaseMode>("minorista");
   const [catalog, setCatalog] = useState<CatalogItem[]>(initialCatalog);
@@ -240,13 +249,21 @@ export function AndinoStorefront({
 
   return (
     <div className="mx-auto max-w-6xl space-y-7 px-4 pt-6 pb-24 sm:py-9 sm:pb-28">
+      <AndinoIntroSplash
+        targetRef={logoSlotRef}
+        onStageChange={handleIntroStageChange}
+      />
+
       {/* Cabecera abierta sin recuadro, con tipografía fina y editorial */}
       <header className="flex flex-wrap items-center justify-between gap-5 border-b border-white/10 pb-5">
         <div className="flex items-center gap-4">
           <button
+            ref={logoSlotRef}
             type="button"
             onClick={() => setStep("products")}
-            className="cursor-pointer text-left"
+            className={`cursor-pointer text-left transition-opacity duration-150 ${
+              introStage === "done" ? "opacity-100" : "opacity-0"
+            }`}
           >
             <AndinoLogo3D size="sm" priority />
           </button>
