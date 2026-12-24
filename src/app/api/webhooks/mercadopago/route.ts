@@ -1,15 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   flushNahueStateToCloud,
+  getMercadoPagoConnectionSummary,
   markStoreOrderPaid,
   syncNahueStateFromCloud,
 } from "@/modules/ai/store";
+import { ensureValidMercadoPagoAccessToken } from "@/modules/commerce/mercadopago";
 
 export async function GET() {
+  await syncNahueStateFromCloud();
+  const mp = getMercadoPagoConnectionSummary();
   return NextResponse.json({
     ok: true,
     webhook: "mercadopago",
-    configured: Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()),
+    configured: mp.configured,
+    source: mp.source,
   });
 }
 
@@ -36,7 +41,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true, ignored: true });
   }
 
-  const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+  await syncNahueStateFromCloud();
+  const mpToken = await ensureValidMercadoPagoAccessToken();
   if (!mpToken) {
     return NextResponse.json({ ok: true, ignored: true, reason: "no_token" });
   }
@@ -57,7 +63,6 @@ export async function POST(request: NextRequest) {
     };
 
     if (payment.status === "approved" && payment.external_reference) {
-      await syncNahueStateFromCloud();
       markStoreOrderPaid({
         orderIdOrNumber: payment.external_reference,
         mpPaymentId: String(paymentId),

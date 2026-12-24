@@ -6,6 +6,7 @@ import {
   markStoreOrderPaid,
   syncNahueStateFromCloud,
 } from "@/modules/ai/store";
+import { ensureValidMercadoPagoAccessToken } from "@/modules/commerce/mercadopago";
 import type {
   CartSelectionInput,
   StorePurchaseMode,
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+  const mpToken = await ensureValidMercadoPagoAccessToken();
   const appOrigin = resolveAppOrigin(request);
 
   const created = createStoreOrder({

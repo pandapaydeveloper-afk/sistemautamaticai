@@ -1,10 +1,14 @@
 import { AndinoStorefront } from "@/components/AndinoStorefront";
-import { syncNahueStateFromCloud } from "@/modules/ai/store";
+import {
+  getMercadoPagoConnectionSummary,
+  syncNahueStateFromCloud,
+} from "@/modules/ai/store";
 
 export const dynamic = "force-dynamic";
 
 export default async function TiendaPage() {
   const state = await syncNahueStateFromCloud();
+  const mpSummary = getMercadoPagoConnectionSummary();
 
   return (
     <main className="min-h-screen bg-transparent text-[#FAF4EE]">
@@ -13,9 +17,7 @@ export default async function TiendaPage() {
         initialCatalog={state.catalog}
         initialTiers={state.membershipTiers.filter((t) => t.active)}
         initialMembers={state.clubMembers.filter((m) => m.status === "activo")}
-        mercadoPagoConfigured={Boolean(
-          process.env.MERCADOPAGO_ACCESS_TOKEN?.trim(),
-        )}
+        mercadoPagoConfigured={mpSummary.configured}
       />
     </main>
   );

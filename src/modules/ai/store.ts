@@ -302,6 +302,39 @@ export interface PendingAdminVerification {
   deliveryDetail?: string | null;
 }
 
+export interface MercadoPagoOAuthConnection {
+  accessToken: string;
+  refreshToken: string | null;
+  tokenType: string;
+  expiresAt: string | null;
+  mpUserId: string | null;
+  publicKey: string | null;
+  liveMode: boolean;
+  connectedAt: string;
+  connectedLabel: string | null;
+}
+
+export interface MercadoPagoConnectionSummary {
+  configured: boolean;
+  source: "oauth" | "env" | "none";
+  mpUserId: string | null;
+  liveMode: boolean;
+  connectedAt: string | null;
+  connectedLabel: string | null;
+  expiresAt: string | null;
+}
+
+export interface MercadoPagoOAuthAppConfig {
+  clientId: string;
+  clientSecret: string;
+}
+
+export interface MercadoPagoOAuthPending {
+  state: string;
+  createdAt: string;
+  redirectUri: string;
+}
+
 export interface CustomerThread {
   updatedAt: string;
   turns: Array<{ role: "user" | "assistant"; content: string }>;
@@ -327,6 +360,9 @@ export interface NahueState {
   pausedPhones: string[];
   pendingActions: Record<string, PendingAdminAction>;
   pendingAdminVerification: PendingAdminVerification | null;
+  mercadoPagoOAuth: MercadoPagoOAuthConnection | null;
+  mercadoPagoOAuthApp: MercadoPagoOAuthAppConfig | null;
+  mercadoPagoOAuthPending: MercadoPagoOAuthPending | null;
   customerThreads: Record<string, CustomerThread>;
   processedMessageIds: string[];
   history: ChangeHistoryEntry[];
@@ -500,6 +536,9 @@ const initialState: NahueState = {
   pausedPhones: [],
   pendingActions: {},
   pendingAdminVerification: null,
+  mercadoPagoOAuth: null,
+  mercadoPagoOAuthApp: null,
+  mercadoPagoOAuthPending: null,
   customerThreads: {},
   processedMessageIds: [],
   history: [],
@@ -679,6 +718,26 @@ function hydrateState(raw: Partial<NahueState>): NahueState {
       typeof raw.pendingAdminVerification === "object" &&
       typeof raw.pendingAdminVerification.phone === "string"
         ? raw.pendingAdminVerification
+        : null,
+    mercadoPagoOAuth:
+      raw.mercadoPagoOAuth &&
+      typeof raw.mercadoPagoOAuth === "object" &&
+      typeof raw.mercadoPagoOAuth.accessToken === "string" &&
+      raw.mercadoPagoOAuth.accessToken.trim().length > 0
+        ? raw.mercadoPagoOAuth
+        : null,
+    mercadoPagoOAuthApp:
+      raw.mercadoPagoOAuthApp &&
+      typeof raw.mercadoPagoOAuthApp === "object" &&
+      typeof raw.mercadoPagoOAuthApp.clientId === "string" &&
+      typeof raw.mercadoPagoOAuthApp.clientSecret === "string"
+        ? raw.mercadoPagoOAuthApp
+        : null,
+    mercadoPagoOAuthPending:
+      raw.mercadoPagoOAuthPending &&
+      typeof raw.mercadoPagoOAuthPending === "object" &&
+      typeof raw.mercadoPagoOAuthPending.state === "string"
+        ? raw.mercadoPagoOAuthPending
         : null,
     customerThreads:
       raw.customerThreads && typeof raw.customerThreads === "object"
@@ -2821,4 +2880,157 @@ export function updateStoreOrderStatusFromUi(
   order.updatedAt = new Date().toISOString();
   persistState(state);
   return order;
+}
+
+// ---------------------------------------------------------------------------
+// Conexión Mercado Pago OAuth (autorización con 1 clic para el dueño)
+// ---------------------------------------------------------------------------
+
+export function getMercadoPagoAppCredentials(): {
+  clientId: string;
+  clientSecret: string;
+  configured: boolean;
+  fromEnv: boolean;
+} {
+  const envClientId = process.env.MERCADOPAGO_CLIENT_ID?.trim() || "";
+  const envClientSecret = process.env.MERCADOPAGO_CLIENT_SECRET?.trim() || "";
+  if (envClientId && envClientSecret) {
+    return {
+      clientId: envClientId,
+      clientSecret: envClientSecret,
+      configured: true,
+      fromEnv: true,
+    };
+  }
+  const state = getNahueState();
+  const clientId = state.mercadoPagoOAuthApp?.clientId?.trim() || "";
+  const clientSecret = state.mercadoPagoOAuthApp?.clientSecret?.trim() || "";
+  return {
+    clientId,
+    clientSecret,
+    configured: Boolean(clientId && clientSecret),
+    fromEnv: false,
+  };
+}
+
+export function setMercadoPagoOAuthAppCredentials(params: {
+  clientId: string;
+  clientSecret: string;
+}): void {
+  const cleanId = params.clientId.trim();
+  const cleanSecret = params.clientSecret.trim();
+  if (!cleanId || !cleanSecret) {
+    throw new Error("Ingresá Client ID (APP_ID) y Client Secret válidos de Mercado Pago.");
+  }
+  const state = getNahueState();
+  state.mercadoPagoOAuthApp = { clientId: cleanId, clientSecret: cleanSecret };
+  persistState(state);
+}
+
+export function createMercadoPagoOAuthPendingState(params: {
+  redirectUri: string;
+}): MercadoPagoOAuthPending {
+  const state = getNahueState();
+  const token = `mp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+  const pending: MercadoPagoOAuthPending = {
+    state: token,
+    createdAt: new Date().toISOString(),
+    redirectUri: params.redirectUri.trim(),
+  };
+  state.mercadoPagoOAuthPending = pending;
+  persistState(state);
+  return pending;
+}
+
+export function consumeMercadoPagoOAuthState(
+  stateToken: string,
+): { valid: boolean; redirectUri: string | null } {
+  const state = getNahueState();
+  const pending = state.mercadoPagoOAuthPending;
+  if (!pending || !stateToken.trim() || pending.state !== stateToken.trim()) {
+    return { valid: false, redirectUri: null };
+  }
+  const ageMs = Date.now() - Date.parse(pending.createdAt);
+  state.mercadoPagoOAuthPending = null;
+  persistState(state);
+  if (!Number.isFinite(ageMs) || ageMs > 2 * 60 * 60 * 1000) {
+    return { valid: false, redirectUri: null };
+  }
+  return { valid: true, redirectUri: pending.redirectUri };
+}
+
+export function saveMercadoPagoOAuthConnection(
+  conn: MercadoPagoOAuthConnection,
+): void {
+  const state = getNahueState();
+  state.mercadoPagoOAuth = conn;
+  appendActivityLog({
+    channel: "web",
+    role: "admin",
+    fromPhone: conn.connectedLabel || conn.mpUserId || "Mercado Pago OAuth",
+    userMessage: "Autorización Mercado Pago OAuth completada",
+    replyPreview: `Cobros en vivo conectados (${conn.connectedLabel || conn.mpUserId || "cuenta vinculada"})`,
+    source: "admin_mode",
+    needsHuman: false,
+  });
+  persistState(state);
+}
+
+export function disconnectMercadoPagoOAuth(): void {
+  const state = getNahueState();
+  state.mercadoPagoOAuth = null;
+  state.mercadoPagoOAuthPending = null;
+  appendActivityLog({
+    channel: "web",
+    role: "admin",
+    fromPhone: state.settings.adminName,
+    userMessage: "Desconexión Mercado Pago OAuth",
+    replyPreview: "Se desconectó la cuenta OAuth de Mercado Pago",
+    source: "admin_mode",
+    needsHuman: false,
+  });
+  persistState(state);
+}
+
+export function getStoredMercadoPagoAccessTokenRaw(): string | null {
+  const state = getNahueState();
+  const oauthToken = state.mercadoPagoOAuth?.accessToken?.trim();
+  if (oauthToken) return oauthToken;
+  return process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() || null;
+}
+
+export function getMercadoPagoConnectionSummary(): MercadoPagoConnectionSummary {
+  const state = getNahueState();
+  if (state.mercadoPagoOAuth?.accessToken?.trim()) {
+    return {
+      configured: true,
+      source: "oauth",
+      mpUserId: state.mercadoPagoOAuth.mpUserId,
+      liveMode: state.mercadoPagoOAuth.liveMode,
+      connectedAt: state.mercadoPagoOAuth.connectedAt,
+      connectedLabel: state.mercadoPagoOAuth.connectedLabel,
+      expiresAt: state.mercadoPagoOAuth.expiresAt,
+    };
+  }
+  const envToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+  if (envToken) {
+    return {
+      configured: true,
+      source: "env",
+      mpUserId: null,
+      liveMode: !envToken.startsWith("TEST-"),
+      connectedAt: null,
+      connectedLabel: "Variable de entorno (MERCADOPAGO_ACCESS_TOKEN)",
+      expiresAt: null,
+    };
+  }
+  return {
+    configured: false,
+    source: "none",
+    mpUserId: null,
+    liveMode: false,
+    connectedAt: null,
+    connectedLabel: null,
+    expiresAt: null,
+  };
 }

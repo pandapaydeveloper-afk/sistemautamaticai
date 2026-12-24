@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   findClubMemberByPhoneOrCode,
+  getMercadoPagoConnectionSummary,
   syncNahueStateFromCloud,
 } from "@/modules/ai/store";
 
@@ -32,9 +33,7 @@ export async function GET(request: NextRequest) {
       clubEnabled: state.settings.clubEnabled,
       clubDropTitle: state.settings.clubDropTitle,
       clubEarlyAccessHours: state.settings.clubEarlyAccessHours,
-      mercadoPagoConfigured: Boolean(
-        process.env.MERCADOPAGO_ACCESS_TOKEN?.trim(),
-      ),
+      mercadoPagoConfigured: getMercadoPagoConnectionSummary().configured,
     },
     catalog: state.catalog,
     membershipTiers: state.membershipTiers.filter((t) => t.active),

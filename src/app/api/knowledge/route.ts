@@ -10,6 +10,7 @@ import {
   deleteFaqItem,
   deleteMembershipTierFromUi,
   flushNahueStateToCloud,
+  getMercadoPagoConnectionSummary,
   getNahueState,
   getRecoverableCustomers,
   requestAdminPhoneChangeVerification,
@@ -54,6 +55,7 @@ export async function GET() {
     pausedPhones: state.pausedPhones,
     pendingActions: Object.values(state.pendingActions),
     pendingAdminVerification: state.pendingAdminVerification,
+    mpConnection: getMercadoPagoConnectionSummary(),
     history: state.history.map((h) => ({
       id: h.id,
       code: h.code,

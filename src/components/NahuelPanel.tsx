@@ -20,6 +20,7 @@ import type {
   CustomerProfile,
   KnowledgeFaqItem,
   MembershipTier,
+  MercadoPagoConnectionSummary,
   NahueSettings,
   OpenAiBillingState,
   PendingAdminVerification,
@@ -49,6 +50,7 @@ export function NahuelPanel({
   openaiConfigured,
   geminiConfigured,
   mercadoPagoConfigured,
+  initialMpConnection,
   storageMode,
   signedInUser,
 }: {
@@ -68,6 +70,7 @@ export function NahuelPanel({
   openaiConfigured: boolean;
   geminiConfigured: boolean;
   mercadoPagoConfigured: boolean;
+  initialMpConnection?: MercadoPagoConnectionSummary;
   storageMode: "upstash_redis" | "local_file";
   signedInUser: string;
 }) {
@@ -103,6 +106,17 @@ export function NahuelPanel({
     );
   const [newAdminPhoneInput, setNewAdminPhoneInput] = useState("");
   const [requestingAdminPhone, setRequestingAdminPhone] = useState(false);
+  const [mpConnection, setMpConnection] = useState<MercadoPagoConnectionSummary>(
+    initialMpConnection ?? {
+      configured: mercadoPagoConfigured,
+      source: mercadoPagoConfigured ? "env" : "none",
+      mpUserId: null,
+      liveMode: mercadoPagoConfigured,
+      connectedAt: null,
+      connectedLabel: null,
+      expiresAt: null,
+    },
+  );
   const [history, setHistory] = useState<HistorySummaryItem[]>(initialHistory);
   const [logs, setLogs] = useState<ActivityLogEntry[]>(initialLogs);
 
@@ -288,6 +302,7 @@ export function NahuelPanel({
       orders?: StoreOrder[];
       pausedPhones: string[];
       pendingAdminVerification?: PendingAdminVerification | null;
+      mpConnection?: MercadoPagoConnectionSummary;
       history: HistorySummaryItem[];
       logs?: ActivityLogEntry[];
     };
@@ -303,6 +318,7 @@ export function NahuelPanel({
     if (data.orders) setOrders(data.orders);
     setPausedPhones(data.pausedPhones);
     setPendingAdminVerification(data.pendingAdminVerification ?? null);
+    if (data.mpConnection) setMpConnection(data.mpConnection);
     setHistory(data.history);
     if (data.logs) setLogs(data.logs);
   }
@@ -1577,7 +1593,9 @@ export function NahuelPanel({
           settings={settings}
           catalog={catalog}
           orders={orders}
-          mercadoPagoConfigured={mercadoPagoConfigured}
+          mercadoPagoConfigured={mpConnection.configured}
+          mpConnection={mpConnection}
+          onMpConnectionChange={setMpConnection}
           onSettingsChange={setSettings}
           onRefresh={refreshState}
           onBanner={setBanner}

@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   CatalogItem,
+  MercadoPagoConnectionSummary,
   NahueSettings,
   StoreOrder,
   StoreOrderStatus,
@@ -27,6 +28,8 @@ export function StoreAdminSection({
   catalog,
   orders,
   mercadoPagoConfigured,
+  mpConnection,
+  onMpConnectionChange,
   onSettingsChange,
   onRefresh,
   onBanner,
@@ -35,12 +38,26 @@ export function StoreAdminSection({
   catalog: CatalogItem[];
   orders: StoreOrder[];
   mercadoPagoConfigured: boolean;
+  mpConnection?: MercadoPagoConnectionSummary;
+  onMpConnectionChange?: (next: MercadoPagoConnectionSummary) => void;
   onSettingsChange: (next: NahueSettings) => void;
   onRefresh: () => Promise<void>;
   onBanner: (b: { tone: "ok" | "warn"; text: string }) => void;
 }) {
   const [savingSettings, setSavingSettings] = useState(false);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [copiedRedirect, setCopiedRedirect] = useState(false);
+  const [copiedAuthUrl, setCopiedAuthUrl] = useState(false);
+  const [mpAppConfigured, setMpAppConfigured] = useState(false);
+  const [mpAppClientIdMasked, setMpAppClientIdMasked] = useState<string | null>(
+    null,
+  );
+  const [mpRedirectUri, setMpRedirectUri] = useState("");
+  const [mpClientIdInput, setMpClientIdInput] = useState("");
+  const [mpClientSecretInput, setMpClientSecretInput] = useState("");
+  const [mpAuthUrl, setMpAuthUrl] = useState<string | null>(null);
+  const [mpLoading, setMpLoading] = useState(false);
+  const [showMpAppForm, setShowMpAppForm] = useState(false);
   const [orderQuery, setOrderQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"todos" | StoreOrderStatus>(
     "todos",
@@ -49,6 +66,144 @@ export function StoreAdminSection({
     "todos" | "minorista" | "mayorista"
   >("todos");
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    void fetch("/api/mercadopago/oauth")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            connection?: MercadoPagoConnectionSummary;
+            appConfigured?: boolean;
+            appClientIdMasked?: string | null;
+            redirectUri?: string;
+          } | null,
+        ) => {
+          if (!data) return;
+          setMpAppConfigured(Boolean(data.appConfigured));
+          setMpAppClientIdMasked(data.appClientIdMasked ?? null);
+          if (data.redirectUri) setMpRedirectUri(data.redirectUri);
+          if (data.connection && onMpConnectionChange) {
+            onMpConnectionChange(data.connection);
+          }
+        },
+      )
+      .catch(() => {});
+  }, [onMpConnectionChange]);
+
+  async function handleSaveMpAppCreds(e: React.FormEvent) {
+    e.preventDefault();
+    if (!mpClientIdInput.trim() || !mpClientSecretInput.trim()) return;
+    setMpLoading(true);
+    try {
+      const res = await fetch("/api/mercadopago/oauth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_app",
+          clientId: mpClientIdInput.trim(),
+          clientSecret: mpClientSecretInput.trim(),
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        appConfigured?: boolean;
+        appClientIdMasked?: string | null;
+        redirectUri?: string;
+      };
+      if (!res.ok) {
+        onBanner({
+          tone: "warn",
+          text: data.error || "No se pudieron guardar las credenciales OAuth.",
+        });
+        return;
+      }
+      setMpAppConfigured(true);
+      setMpAppClientIdMasked(data.appClientIdMasked ?? null);
+      if (data.redirectUri) setMpRedirectUri(data.redirectUri);
+      setMpClientSecretInput("");
+      setShowMpAppForm(false);
+      onBanner({
+        tone: "ok",
+        text: "App de Mercado Pago guardada. Ya podés generar el link de autorización para Nahuel.",
+      });
+    } finally {
+      setMpLoading(false);
+    }
+  }
+
+  async function handleGenerateMpLink(sendWhatsApp = false) {
+    setMpLoading(true);
+    try {
+      const res = await fetch("/api/mercadopago/oauth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: sendWhatsApp ? "send_whatsapp_link" : "generate_link",
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        authUrl?: string;
+        redirectUri?: string;
+        deliveryOk?: boolean;
+        deliveryDetail?: string | null;
+        targetPhone?: string;
+      };
+      if (!res.ok || !data.authUrl) {
+        onBanner({
+          tone: "warn",
+          text:
+            data.error ||
+            "Cargá Client ID y Client Secret de tu App Mercado Pago primero.",
+        });
+        setShowMpAppForm(true);
+        return;
+      }
+      setMpAuthUrl(data.authUrl);
+      if (data.redirectUri) setMpRedirectUri(data.redirectUri);
+      if (sendWhatsApp) {
+        onBanner({
+          tone: data.deliveryOk ? "ok" : "warn",
+          text: data.deliveryOk
+            ? `Link de autorización Mercado Pago enviado por WhatsApp a ${data.targetPhone}.`
+            : `Generamos el link, pero no se pudo enviar automático (${data.deliveryDetail || "copialo abajo y pasáselo por WhatsApp"}).`,
+        });
+      } else {
+        onBanner({
+          tone: "ok",
+          text: "Link de autorización generado. Mandáselo a Nahuel para que autorice con 1 clic.",
+        });
+      }
+    } finally {
+      setMpLoading(false);
+    }
+  }
+
+  async function handleDisconnectMpOAuth() {
+    setMpLoading(true);
+    try {
+      const res = await fetch("/api/mercadopago/oauth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "disconnect" }),
+      });
+      const data = (await res.json()) as {
+        connection?: MercadoPagoConnectionSummary;
+      };
+      if (res.ok && data.connection && onMpConnectionChange) {
+        onMpConnectionChange(data.connection);
+      }
+      setMpAuthUrl(null);
+      onBanner({
+        tone: "ok",
+        text: "Cuenta OAuth de Mercado Pago desvinculada.",
+      });
+      await onRefresh();
+    } finally {
+      setMpLoading(false);
+    }
+  }
 
   const paidOrders = useMemo(
     () =>
@@ -629,29 +784,182 @@ export function StoreAdminSection({
         {/* Derecha: Webhook Mercado Pago + Tarifario Minorista vs Por Mayor */}
         <div className="space-y-5 lg:col-span-5">
           <section className="space-y-3 rounded-3xl border border-cyan-400/25 bg-[#133442]/85 p-5">
-            <h3 className="text-sm font-bold text-[#FAF4EE]">
-              Integración Mercado Pago
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[#FAF4EE]">
+                Integración Mercado Pago (OAuth tipo Meta)
+              </h3>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                  mercadoPagoConfigured
+                    ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
+                    : "border-amber-400/40 bg-amber-500/15 text-amber-200"
+                }`}
+              >
+                {mpConnection?.source === "oauth"
+                  ? `OAuth conectado${mpConnection.connectedLabel ? `: ${mpConnection.connectedLabel}` : ""}`
+                  : mercadoPagoConfigured
+                    ? "Token directo activo"
+                    : "Pendiente de autorización"}
+              </span>
+            </div>
+
             <p className="text-xs leading-relaxed text-[#C7D6DC]">
-              {mercadoPagoConfigured
-                ? "MERCADOPAGO_ACCESS_TOKEN está configurado: el checkout redirige al pago real y confirma stock automáticamente vía webhook."
-                : "Modo Simulador activo para pruebas seguras. Para activar cobros reales agregá MERCADOPAGO_ACCESS_TOKEN en .env.local o Vercel."}
+              {mpConnection?.source === "oauth"
+                ? "La cuenta de Mercado Pago del dueño ya está autorizada con 1 clic: los cobros de la tienda entran directo a su cuenta."
+                : mercadoPagoConfigured
+                  ? "MERCADOPAGO_ACCESS_TOKEN está configurado: el checkout redirige al pago real y confirma stock automáticamente."
+                  : "Enviá un link oficial a Nahuel para que autorice su Mercado Pago con 1 clic (sin pedirle clave ni tokens)."}
             </p>
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0B1F28] px-3 py-2">
-              <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-cyan-300">
-                {webhookPath}
-              </code>
+
+            {/* Paso 1: Redirect URI + App Client ID/Secret */}
+            <div className="space-y-2 rounded-2xl border border-white/10 bg-[#0B1F28]/75 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#FAF4EE]">
+                  1. Tu App de Desarrollador ({mpAppConfigured ? `Configurada (${mpAppClientIdMasked})` : "Falta Client ID / Secret"})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowMpAppForm((v) => !v)}
+                  className="cursor-pointer text-[11px] font-bold text-cyan-300 hover:underline"
+                >
+                  {showMpAppForm
+                    ? "Ocultar"
+                    : mpAppConfigured
+                      ? "Editar credenciales"
+                      : "Cargar Client ID / Secret"}
+                </button>
+              </div>
+
+              {mpRedirectUri && (
+                <div className="space-y-1">
+                  <span className="block text-[10px] text-[#94ADB7]">
+                    Redirect URI para pegar una sola vez en tu App de Mercado Pago:
+                  </span>
+                  <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#07151C] px-2.5 py-1.5">
+                    <code className="min-w-0 flex-1 truncate font-mono text-[10px] text-cyan-300">
+                      {mpRedirectUri}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(mpRedirectUri);
+                        setCopiedRedirect(true);
+                        window.setTimeout(() => setCopiedRedirect(false), 2000);
+                      }}
+                      className="cursor-pointer rounded-md bg-cyan-500/20 px-2 py-0.5 text-[10px] font-bold text-cyan-200"
+                    >
+                      {copiedRedirect ? "Copiada ✓" : "Copiar"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(showMpAppForm || !mpAppConfigured) && (
+                <form
+                  onSubmit={(e) => void handleSaveMpAppCreds(e)}
+                  className="grid gap-2 pt-1 sm:grid-cols-2"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={mpClientIdInput}
+                    onChange={(e) => setMpClientIdInput(e.target.value)}
+                    placeholder="Client ID (APP_ID de tu app MP)"
+                    className="rounded-xl border border-white/15 bg-[#07151C] px-3 py-1.5 font-mono text-xs text-[#FAF4EE]"
+                  />
+                  <input
+                    type="password"
+                    required
+                    value={mpClientSecretInput}
+                    onChange={(e) => setMpClientSecretInput(e.target.value)}
+                    placeholder="Client Secret"
+                    className="rounded-xl border border-white/15 bg-[#07151C] px-3 py-1.5 font-mono text-xs text-[#FAF4EE]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={mpLoading}
+                    className="cursor-pointer rounded-xl bg-cyan-400 px-3 py-1.5 text-xs font-extrabold text-[#0B1F28] transition hover:brightness-105 disabled:opacity-50 sm:col-span-2"
+                  >
+                    {mpLoading ? "Guardando..." : "Guardar App de Mercado Pago"}
+                  </button>
+                </form>
+              )}
+            </div>
+
+            {/* Paso 2: Generar y enviar link OAuth a Nahuel */}
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(webhookPath);
-                  setCopiedWebhook(true);
-                  window.setTimeout(() => setCopiedWebhook(false), 2000);
-                }}
-                className="cursor-pointer rounded-lg bg-cyan-500/20 px-2.5 py-1 text-[11px] font-bold text-cyan-200"
+                disabled={mpLoading}
+                onClick={() => void handleGenerateMpLink(false)}
+                className="cursor-pointer rounded-xl bg-[#F08A60] px-3.5 py-2 text-xs font-extrabold text-[#0B1F28] transition hover:bg-[#F5A07C] disabled:opacity-50"
               >
-                {copiedWebhook ? "Copiado ✓" : "Copiar"}
+                {mpLoading ? "Generando..." : "Generar link para Nahuel"}
               </button>
+              <button
+                type="button"
+                disabled={mpLoading}
+                onClick={() => void handleGenerateMpLink(true)}
+                className="cursor-pointer rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25 disabled:opacity-50"
+              >
+                Enviar link por WhatsApp a {settings.adminName}
+              </button>
+              {mpConnection?.source === "oauth" && (
+                <button
+                  type="button"
+                  disabled={mpLoading}
+                  onClick={() => void handleDisconnectMpOAuth()}
+                  className="cursor-pointer rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
+                >
+                  Desconectar OAuth
+                </button>
+              )}
+            </div>
+
+            {mpAuthUrl && (
+              <div className="space-y-1.5 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-3">
+                <p className="text-[11px] font-bold text-emerald-100">
+                  Link listo para enviarle a {settings.adminName}:
+                </p>
+                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0B1F28] px-2.5 py-1.5">
+                  <code className="min-w-0 flex-1 truncate font-mono text-[10px] text-emerald-200">
+                    {mpAuthUrl}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(mpAuthUrl);
+                      setCopiedAuthUrl(true);
+                      window.setTimeout(() => setCopiedAuthUrl(false), 2000);
+                    }}
+                    className="cursor-pointer rounded-lg bg-emerald-500/25 px-2.5 py-1 text-[11px] font-bold text-emerald-100"
+                  >
+                    {copiedAuthUrl ? "Copiado ✓" : "Copiar link"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1 pt-1">
+              <span className="block text-[10px] text-[#94ADB7]">
+                Webhook automático de pagos:
+              </span>
+              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0B1F28] px-3 py-2">
+                <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-cyan-300">
+                  {webhookPath}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(webhookPath);
+                    setCopiedWebhook(true);
+                    window.setTimeout(() => setCopiedWebhook(false), 2000);
+                  }}
+                  className="cursor-pointer rounded-lg bg-cyan-500/20 px-2.5 py-1 text-[11px] font-bold text-cyan-200"
+                >
+                  {copiedWebhook ? "Copiado ✓" : "Copiar"}
+                </button>
+              </div>
             </div>
           </section>
 

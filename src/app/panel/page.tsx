@@ -2,6 +2,7 @@ import { NahuelPanel } from "@/components/NahuelPanel";
 import { PanelLogin } from "@/components/PanelLogin";
 import { getConfiguredProviders } from "@/modules/ai/llm";
 import {
+  getMercadoPagoConnectionSummary,
   getRecoverableCustomers,
   getStorageMode,
   syncNahueStateFromCloud,
@@ -24,6 +25,7 @@ export default async function PanelPage() {
   const state = await syncNahueStateFromCloud();
   const providers = getConfiguredProviders();
   const recoverableIds = getRecoverableCustomers().map((c) => c.id);
+  const mpConnection = getMercadoPagoConnectionSummary();
 
   const initialHistory = state.history.map((h) => ({
     id: h.id,
@@ -57,9 +59,8 @@ export default async function PanelPage() {
         initialLogs={state.logs}
         openaiConfigured={providers.openai}
         geminiConfigured={providers.gemini}
-        mercadoPagoConfigured={Boolean(
-          process.env.MERCADOPAGO_ACCESS_TOKEN?.trim(),
-        )}
+        mercadoPagoConfigured={mpConnection.configured}
+        initialMpConnection={mpConnection}
         storageMode={getStorageMode()}
         signedInUser={session.username ?? "andinoadm"}
       />
