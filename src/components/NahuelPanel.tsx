@@ -8,16 +8,21 @@ import {
   AuditHistorySection,
   type HistorySummaryItem,
 } from "@/components/AuditHistorySection";
+import { ClubAdminSection } from "@/components/ClubAdminSection";
 import { CrmRecoverySection } from "@/components/CrmRecoverySection";
 import { ProductImageStudio } from "@/components/ProductImageStudio";
+import { StoreAdminSection } from "@/components/StoreAdminSection";
 import type { ProductImageAssistResult } from "@/modules/ai/llm";
 import type {
   ActivityLogEntry,
   CatalogItem,
+  ClubMember,
   CustomerProfile,
   KnowledgeFaqItem,
+  MembershipTier,
   NahueSettings,
   OpenAiBillingState,
+  StoreOrder,
 } from "@/modules/ai/store";
 
 interface RoadmapGalleryImage {
@@ -26,48 +31,6 @@ interface RoadmapGalleryImage {
   caption: string;
 }
 
-const STORE_ROADMAP_IMAGES: RoadmapGalleryImage[] = [
-  {
-    src: "/roadmap/tienda-1-catalogo.jpg",
-    title: "Vidriera oficial de Andino 24/7",
-    caption:
-      "Catálogo visual con estética artesanal, talles, materiales (lana de oveja y pelo de conejo) y botón de compra directa.",
-  },
-  {
-    src: "/roadmap/tienda-2-mercadopago.jpg",
-    title: "Checkout integrado con Mercado Pago",
-    caption:
-      "Cobros automáticos con tarjetas, cuotas, transferencia con descuento y confirmación instantánea sin pasar CBU a mano.",
-  },
-  {
-    src: "/roadmap/tienda-3-sync.jpg",
-    title: "Sincronización en vivo con tu WhatsApp",
-    caption:
-      "Cuando Nahuel manda un audio al bot cambiando un precio o agregando un sombrero, la tienda web se actualiza sola al instante.",
-  },
-];
-
-const MEMBERSHIP_ROADMAP_IMAGES: RoadmapGalleryImage[] = [
-  {
-    src: "/roadmap/membresia-1-club.jpg",
-    title: "Club Andino — Planes de Membresía",
-    caption:
-      "Niveles exclusivos (Socio Clásico y Artesano VIP) con credencial digital, descuentos preferenciales y beneficios claros.",
-  },
-  {
-    src: "/roadmap/membresia-2-panel.jpg",
-    title: "Gestión total desde tu Panel Web",
-    caption:
-      "Control de socios activos, suscripciones recurrentes, comisiones de afiliados y activación de beneficios en un clic.",
-  },
-  {
-    src: "/roadmap/membresia-3-drops.jpg",
-    title: "Drops exclusivos y códigos de afiliados",
-    caption:
-      "Acceso anticipado 48 hs antes a ediciones limitadas, envíos bonificados y códigos personales para premiar recomendaciones.",
-  },
-];
-
 export function NahuelPanel({
   initialSettings,
   initialBilling,
@@ -75,11 +38,15 @@ export function NahuelPanel({
   initialFaqs,
   initialCustomers,
   initialRecoverableIds,
+  initialTiers,
+  initialMembers,
+  initialOrders,
   initialPausedPhones,
   initialHistory,
   initialLogs,
   openaiConfigured,
   geminiConfigured,
+  mercadoPagoConfigured,
   storageMode,
   signedInUser,
 }: {
@@ -89,16 +56,26 @@ export function NahuelPanel({
   initialFaqs: KnowledgeFaqItem[];
   initialCustomers: CustomerProfile[];
   initialRecoverableIds: string[];
+  initialTiers: MembershipTier[];
+  initialMembers: ClubMember[];
+  initialOrders: StoreOrder[];
   initialPausedPhones: string[];
   initialHistory: HistorySummaryItem[];
   initialLogs: ActivityLogEntry[];
   openaiConfigured: boolean;
   geminiConfigured: boolean;
+  mercadoPagoConfigured: boolean;
   storageMode: "upstash_redis" | "local_file";
   signedInUser: string;
 }) {
   const [section, setSection] = useState<
-    "control" | "crm" | "catalog" | "config" | "history" | "roadmap"
+    | "control"
+    | "crm"
+    | "catalog"
+    | "store"
+    | "club"
+    | "config"
+    | "history"
   >("control");
   const [settings, setSettings] = useState<NahueSettings>(initialSettings);
   const [billing, setBilling] = useState<OpenAiBillingState>(initialBilling);
@@ -112,6 +89,9 @@ export function NahuelPanel({
   const [recoverableIds, setRecoverableIds] = useState<string[]>(
     initialRecoverableIds,
   );
+  const [tiers, setTiers] = useState<MembershipTier[]>(initialTiers);
+  const [members, setMembers] = useState<ClubMember[]>(initialMembers);
+  const [orders, setOrders] = useState<StoreOrder[]>(initialOrders);
   const [pausedPhones, setPausedPhones] =
     useState<string[]>(initialPausedPhones);
   const [history, setHistory] = useState<HistorySummaryItem[]>(initialHistory);
@@ -155,6 +135,7 @@ export function NahuelPanel({
   const [editingProdId, setEditingProdId] = useState<string | null>(null);
   const [prodName, setProdName] = useState("");
   const [prodPrice, setProdPrice] = useState("");
+  const [prodWholesalePrice, setProdWholesalePrice] = useState("");
   const [prodCategory, setProdCategory] = useState("Sombreros");
   const [prodStock, setProdStock] = useState("5");
   const [prodSpecs, setProdSpecs] = useState("");
@@ -284,6 +265,9 @@ export function NahuelPanel({
       faqs: KnowledgeFaqItem[];
       customers?: CustomerProfile[];
       recoverableIds?: string[];
+      membershipTiers?: MembershipTier[];
+      clubMembers?: ClubMember[];
+      orders?: StoreOrder[];
       pausedPhones: string[];
       history: HistorySummaryItem[];
       logs?: ActivityLogEntry[];
@@ -295,9 +279,27 @@ export function NahuelPanel({
     setFaqs(data.faqs);
     if (data.customers) setCustomers(data.customers);
     if (data.recoverableIds) setRecoverableIds(data.recoverableIds);
+    if (data.membershipTiers) setTiers(data.membershipTiers);
+    if (data.clubMembers) setMembers(data.clubMembers);
+    if (data.orders) setOrders(data.orders);
     setPausedPhones(data.pausedPhones);
     setHistory(data.history);
     if (data.logs) setLogs(data.logs);
+  }
+
+  async function handleSeedDemoCatalog() {
+    const res = await fetch("/api/knowledge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "seed_demo_catalog" }),
+    });
+    if (res.ok) {
+      setBanner({
+        tone: "ok",
+        text: "Cargamos 3 sombreros de muestra editables en tu catálogo y tienda /tienda.",
+      });
+      await refreshState();
+    }
   }
 
   // Cambio optimista (respuesta visual inmediata en 0ms)
@@ -566,6 +568,7 @@ export function NahuelPanel({
     setEditingProdId(null);
     setProdName("");
     setProdPrice("");
+    setProdWholesalePrice("");
     setProdCategory("Sombreros");
     setProdStock("5");
     setProdSpecs("");
@@ -577,6 +580,11 @@ export function NahuelPanel({
     setEditingProdId(item.id);
     setProdName(item.name);
     setProdPrice(String(item.price));
+    setProdWholesalePrice(
+      typeof item.wholesalePrice === "number" && item.wholesalePrice > 0
+        ? String(item.wholesalePrice)
+        : "",
+    );
     setProdCategory(item.category || "Sombreros");
     setProdStock(
       String(
@@ -623,6 +631,10 @@ export function NahuelPanel({
             id: editingProdId ?? undefined,
             name: prodName.trim(),
             price,
+            wholesalePrice:
+              Number(prodWholesalePrice) > 0
+                ? Number(prodWholesalePrice)
+                : null,
             category: prodCategory.trim() || "Sombreros",
             specs: prodSpecs.trim(),
             description: prodDesc.trim(),
@@ -799,6 +811,12 @@ export function NahuelPanel({
           >
             {storageMode === "upstash_redis" ? "Nube 24/7" : "Local"}
           </span>
+          <Link
+            href="/tienda"
+            className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-200 transition hover:bg-emerald-500/25"
+          >
+            Tienda →
+          </Link>
           <Link
             href="/"
             className="rounded-full border border-[#F08A60]/35 bg-[#F08A60]/10 px-3 py-1 text-[11px] font-bold text-[#F5A07C] transition hover:bg-[#F08A60]/20"
@@ -1030,7 +1048,7 @@ export function NahuelPanel({
       )}
 
       {/* Navegación fluida por pestañas */}
-      <nav className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      <nav className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
         {(
           [
             { id: "control", label: "Resumen y QR", badge: null },
@@ -1041,8 +1059,24 @@ export function NahuelPanel({
             },
             {
               id: "catalog",
-              label: `Catálogo visual (${catalog.length})`,
+              label: `Catálogo (${catalog.length})`,
               badge: null,
+            },
+            {
+              id: "store",
+              label: `Tienda (${orders.length})`,
+              badge:
+                orders.filter((o) => o.status === "pendiente").length > 0
+                  ? orders.filter((o) => o.status === "pendiente").length
+                  : null,
+            },
+            {
+              id: "club",
+              label: `Club (${members.filter((m) => m.status === "activo").length})`,
+              badge:
+                members.filter((m) => m.status === "pendiente").length > 0
+                  ? members.filter((m) => m.status === "pendiente").length
+                  : null,
             },
             { id: "config", label: "Configuración", badge: null },
             {
@@ -1071,23 +1105,14 @@ export function NahuelPanel({
           </button>
         ))}
 
-        {/* Pestaña destacada y animada de Posibles Mejoras */}
-        <button
-          type="button"
-          onClick={() => setSection("roadmap")}
-          className={`cta-mejoras-animated flex cursor-pointer items-center justify-center gap-2 rounded-2xl border px-3 py-2.5 text-xs font-black transition duration-200 hover:scale-[1.02] active:scale-[0.98] ${
-            section === "roadmap"
-              ? "border-[#FAF4EE] bg-gradient-to-r from-[#F08A60] via-[#F5A07C] to-[#B784FF] text-[#0B1F28]"
-              : "border-[#F08A60]/80 bg-gradient-to-r from-[#F08A60] via-[#E87A56] to-[#9B5DE5] text-white"
-          }`}
+        {/* Acceso directo a la Tienda Online y Club Andino */}
+        <Link
+          href="/tienda"
+          className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[#F08A60]/50 bg-gradient-to-r from-[#F08A60]/90 via-[#E87A56]/90 to-[#F5A07C]/90 px-3 py-2.5 text-xs font-black text-[#0B1F28] transition duration-200 hover:scale-[1.02] hover:brightness-105 active:scale-[0.98]"
         >
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-90" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
-          </span>
-          <span>Posibles mejoras</span>
-          <span className="cta-arrow-animated">→</span>
-        </button>
+          <span>Ver Tienda</span>
+          <span>↗</span>
+        </Link>
       </nav>
 
       {/* Contenedor animado para transiciones fluidas entre secciones */}
@@ -1347,6 +1372,31 @@ export function NahuelPanel({
           onRefresh={refreshState}
           onBanner={setBanner}
           onOpenRecoveryConfig={() => setSection("config")}
+        />
+      )}
+
+      {/* Sección Tienda Online + Mercado Pago + Minorista / Por Mayor */}
+      {section === "store" && (
+        <StoreAdminSection
+          settings={settings}
+          catalog={catalog}
+          orders={orders}
+          mercadoPagoConfigured={mercadoPagoConfigured}
+          onSettingsChange={setSettings}
+          onRefresh={refreshState}
+          onBanner={setBanner}
+        />
+      )}
+
+      {/* Sección Club Andino + Membresías Classic/Gold & Afiliados */}
+      {section === "club" && (
+        <ClubAdminSection
+          settings={settings}
+          tiers={tiers}
+          members={members}
+          onSettingsChange={setSettings}
+          onRefresh={refreshState}
+          onBanner={setBanner}
         />
       )}
 
@@ -1613,7 +1663,7 @@ export function NahuelPanel({
                   value={prodName}
                   onChange={(e) => setProdName(e.target.value)}
                   placeholder="Modelo (ej: Sombrero Gaucho Lana de Oveja)"
-                  className="rounded-xl border border-white/15 bg-[#0B1F28]/85 px-3 py-2 text-xs text-[#FAF4EE] focus:border-[#F08A60] focus:outline-none sm:col-span-5"
+                  className="rounded-xl border border-white/15 bg-[#0B1F28]/85 px-3 py-2 text-xs text-[#FAF4EE] focus:border-[#F08A60] focus:outline-none sm:col-span-4"
                 />
                 <input
                   type="number"
@@ -1621,8 +1671,17 @@ export function NahuelPanel({
                   min={1}
                   value={prodPrice}
                   onChange={(e) => setProdPrice(e.target.value)}
-                  placeholder="Precio ARS (ej: 85000)"
-                  className="rounded-xl border border-white/15 bg-[#0B1F28]/85 px-3 py-2 text-xs text-[#FAF4EE] focus:border-[#F08A60] focus:outline-none sm:col-span-3"
+                  placeholder="Precio unitario (ej: 85000)"
+                  className="rounded-xl border border-white/15 bg-[#0B1F28]/85 px-3 py-2 text-xs text-[#FAF4EE] focus:border-[#F08A60] focus:outline-none sm:col-span-2"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={prodWholesalePrice}
+                  onChange={(e) => setProdWholesalePrice(e.target.value)}
+                  placeholder="Mayorista opc."
+                  title="Precio mayorista puntual (si lo dejás vacío usa el % general)"
+                  className="rounded-xl border border-cyan-400/25 bg-[#0B1F28]/85 px-3 py-2 text-xs text-cyan-100 focus:border-cyan-400 focus:outline-none sm:col-span-2"
                 />
                 <input
                   type="text"
@@ -1694,11 +1753,20 @@ export function NahuelPanel({
 
             {/* Grilla visual interactiva de productos */}
             {catalog.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-white/15 bg-[#0B1F28]/50 p-6 text-center text-xs text-[#94ADB7]">
-                Todavía no hay modelos cargados. Podés subir tu primer sombrero
-                con foto desde acá arriba o dictándoselo por texto o nota de voz
-                desde el WhatsApp de Nahuel.
-              </p>
+              <div className="space-y-3 rounded-2xl border border-dashed border-white/15 bg-[#0B1F28]/50 p-6 text-center text-xs text-[#94ADB7]">
+                <p>
+                  Todavía no hay modelos cargados. Podés subir tu primer sombrero
+                  con foto desde acá arriba, dictárselo por audio en WhatsApp o
+                  cargar ejemplos para probar la tienda al instante.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleSeedDemoCatalog()}
+                  className="cursor-pointer rounded-xl border border-[#F08A60]/45 bg-[#F08A60]/15 px-4 py-2 text-xs font-bold text-[#F5A07C] transition hover:bg-[#F08A60]/25"
+                >
+                  + Cargar 3 sombreros de muestra editables
+                </button>
+              </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {catalog.map((item) => {
@@ -1936,272 +2004,7 @@ export function NahuelPanel({
           onRevert={handleRevert}
         />
       )}
-
-      {/* Sección 5: Posibles mejoras para el ecosistema de ventas */}
-      {section === "roadmap" && (
-        <section className="space-y-7 rounded-3xl border border-[#F08A60]/30 bg-[#133442]/92 p-5 sm:p-7">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5">
-            <div className="max-w-2xl space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F08A60]/40 bg-[#F08A60]/15 px-3 py-1 text-[10px] font-extrabold tracking-wider text-[#F5A07C] uppercase">
-                ✦ Roadmap de crecimiento • Ecosistema {settings.businessName}
-              </span>
-              <h3 className="text-xl font-black tracking-tight text-[#FAF4EE] sm:text-2xl">
-                Posibles mejoras para el ecosistema de ventas
-              </h3>
-              <p className="text-xs leading-relaxed text-[#C7D6DC] sm:text-sm">
-                El asistente de IA que ya tenés funcionando es la base. Sobre
-                esta misma infraestructura en la nube podemos sumar módulos
-                conectados en tiempo real para multiplicar ventas online,
-                automatizar cobros y fidelizar clientes sin agregar trabajo
-                manual.
-              </p>
-            </div>
-            <span className="rounded-xl border border-white/15 bg-[#0B1F28]/80 px-3.5 py-2 text-[11px] font-semibold text-[#A9C0C9]">
-              Tocá cualquier imagen para ampliarla 🔍
-            </span>
-          </div>
-
-          {/* MEJORA 1: Tienda online sincronizada con Mercado Pago y el asistente de IA */}
-          <article className="space-y-5 rounded-3xl border border-white/12 bg-[#0B1F28]/80 p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-3 py-0.5 text-[10px] font-extrabold tracking-wide text-cyan-200 uppercase">
-                    Expansión 01 • E-commerce + Cobros
-                  </span>
-                  <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-200">
-                    0 doble carga
-                  </span>
-                </div>
-                <h4 className="text-lg font-black text-[#FAF4EE] sm:text-xl">
-                  Tienda online sincronizada con Mercado Pago y el asistente de
-                  IA
-                </h4>
-              </div>
-            </div>
-
-            <p className="text-xs leading-relaxed text-[#D7E2E6] sm:text-sm">
-              Una tienda web propia con la identidad artesanal de{" "}
-              <strong className="text-[#FAF4EE]">{settings.businessName}</strong>
-              , cobros automatizados con{" "}
-              <strong className="text-cyan-200">Mercado Pago</strong> y conexión
-              en tiempo real a la misma base de datos del asistente de WhatsApp.
-              Cada vez que Nahuel manda un texto o una nota de voz cargando un
-              sombrero nuevo, editando especificaciones (lana de oveja, pelo de
-              conejo, talles, colores) o ajustando un precio,{" "}
-              <strong className="text-[#F5A07C]">
-                tanto WhatsApp como la tienda web se actualizan al mismo tiempo
-                sin cargar nada dos veces
-              </strong>
-              .
-            </p>
-
-            {/* Bloques de detalle práctico */}
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="rounded-2xl border border-white/10 bg-[#133442]/65 p-4">
-                <p className="text-[11px] font-extrabold text-[#F5A07C] uppercase">
-                  1. Vendés 24/7 sin intervenir
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#C7D6DC]">
-                  El bot asesora al cliente en WhatsApp y le manda el link
-                  directo al sombrero exacto para que compre y pague en segundos
-                  a cualquier hora.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-[#133442]/65 p-4">
-                <p className="text-[11px] font-extrabold text-cyan-200 uppercase">
-                  2. Cobros con Mercado Pago
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#C7D6DC]">
-                  Acepta tarjetas de crédito en cuotas, débito, dinero en cuenta
-                  y descuento automático por transferencia, notificando cada
-                  venta confirmada al instante.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-[#133442]/65 p-4">
-                <p className="text-[11px] font-extrabold text-emerald-200 uppercase">
-                  3. Un solo catálogo en vivo
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#C7D6DC]">
-                  Si marcás &quot;Sin stock&quot; o subís un precio por audio
-                  desde tu WhatsApp, la tienda web bloquea el stock y actualiza
-                  el monto automáticamente.
-                </p>
-              </div>
-            </div>
-
-            {/* Galería de 3 imágenes de Mejora 1 */}
-            <div className="space-y-2">
-              <p className="text-[11px] font-bold tracking-wider text-[#94ADB7] uppercase">
-                Vistas previas del módulo (3 pantallas)
-              </p>
-              <div className="grid gap-3.5 sm:grid-cols-3">
-                {STORE_ROADMAP_IMAGES.map((img) => (
-                  <button
-                    key={img.src}
-                    type="button"
-                    onClick={() => setLightboxImage(img)}
-                    className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#133442]/70 text-left transition duration-200 hover:-translate-y-1 hover:border-[#F08A60]/70 hover:shadow-[0_12px_30px_rgba(240,138,96,0.2)]"
-                  >
-                    <div className="relative aspect-video w-full overflow-hidden bg-[#07151C]">
-                      <Image
-                        src={img.src}
-                        alt={img.title}
-                        width={640}
-                        height={360}
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                      />
-                      <span className="absolute right-2 bottom-2 rounded-lg bg-[#0B1F28]/85 px-2 py-0.5 text-[10px] font-bold text-[#FAF4EE] opacity-85 transition group-hover:opacity-100">
-                        Ampliar ⤢
-                      </span>
-                    </div>
-                    <div className="space-y-1 p-3">
-                      <p className="text-xs font-extrabold text-[#FAF4EE]">
-                        {img.title}
-                      </p>
-                      <p className="text-[11px] leading-snug text-[#A9C0C9]">
-                        {img.caption}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </article>
-
-          {/* MEJORA 2: Sistema de membresías / afiliados con beneficios */}
-          <article className="space-y-5 rounded-3xl border border-white/12 bg-[#0B1F28]/80 p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-[#F08A60]/45 bg-[#F08A60]/15 px-3 py-0.5 text-[10px] font-extrabold tracking-wide text-[#F5A07C] uppercase">
-                    Expansión 02 • Fidelización &amp; Club VIP
-                  </span>
-                  <span className="rounded-full border border-[#B784FF]/40 bg-[#B784FF]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#D9BEFF]">
-                    Ingresos recurrentes
-                  </span>
-                </div>
-                <h4 className="text-lg font-black text-[#FAF4EE] sm:text-xl">
-                  Sistema de membresías / afiliados con beneficios
-                </h4>
-              </div>
-            </div>
-
-            <p className="text-xs leading-relaxed text-[#D7E2E6] sm:text-sm">
-              Un módulo completo administrado desde este mismo panel para lanzar
-              el <strong className="text-[#FAF4EE]">Club Andino</strong>{" "}
-              (suscripciones mensuales/anuales o programa de embajadores y
-              afiliados), con control de planes, estado activo de cada socio y
-              beneficios automáticos reconocidos tanto en la tienda web como por
-              el asistente de WhatsApp.
-            </p>
-
-            {/* Bloques de detalle práctico */}
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="rounded-2xl border border-white/10 bg-[#133442]/65 p-4">
-                <p className="text-[11px] font-extrabold text-[#F5A07C] uppercase">
-                  1. Planes y control de socios
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#C7D6DC]">
-                  Creás niveles (ej. Socio Clásico / Artesano VIP), controlás
-                  pagos y renovaciones recurrentes y activás o pausás beneficios
-                  en 1 clic desde este panel.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-[#133442]/65 p-4">
-                <p className="text-[11px] font-extrabold text-[#D9BEFF] uppercase">
-                  2. Beneficios exclusivos reales
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#C7D6DC]">
-                  Acceso anticipado 48 hs antes a drops limitados, descuentos
-                  preferenciales automáticos, mantenimiento artesanal y envíos
-                  bonificados a todo el país.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-[#133442]/65 p-4">
-                <p className="text-[11px] font-extrabold text-emerald-200 uppercase">
-                  3. Red de afiliados y referidos
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#C7D6DC]">
-                  Cada cliente o embajador recibe su código único (ej.{" "}
-                  <span className="font-mono text-[#FAF4EE]">ANDINO-VIP</span>)
-                  para recomendar sombreros y acumular crédito o comisiones
-                  automáticas.
-                </p>
-              </div>
-            </div>
-
-            {/* Galería de 3 imágenes de Mejora 2 */}
-            <div className="space-y-2">
-              <p className="text-[11px] font-bold tracking-wider text-[#94ADB7] uppercase">
-                Vistas previas del módulo (3 pantallas)
-              </p>
-              <div className="grid gap-3.5 sm:grid-cols-3">
-                {MEMBERSHIP_ROADMAP_IMAGES.map((img) => (
-                  <button
-                    key={img.src}
-                    type="button"
-                    onClick={() => setLightboxImage(img)}
-                    className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#133442]/70 text-left transition duration-200 hover:-translate-y-1 hover:border-[#B784FF]/70 hover:shadow-[0_12px_30px_rgba(183,132,255,0.22)]"
-                  >
-                    <div className="relative aspect-video w-full overflow-hidden bg-[#07151C]">
-                      <Image
-                        src={img.src}
-                        alt={img.title}
-                        width={640}
-                        height={360}
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                      />
-                      <span className="absolute right-2 bottom-2 rounded-lg bg-[#0B1F28]/85 px-2 py-0.5 text-[10px] font-bold text-[#FAF4EE] opacity-85 transition group-hover:opacity-100">
-                        Ampliar ⤢
-                      </span>
-                    </div>
-                    <div className="space-y-1 p-3">
-                      <p className="text-xs font-extrabold text-[#FAF4EE]">
-                        {img.title}
-                      </p>
-                      <p className="text-[11px] leading-snug text-[#A9C0C9]">
-                        {img.caption}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </article>
-        </section>
-      )}
       </div>
-
-      {/* Banner animado llamativo para invitar a explorar Posibles Mejoras */}
-      {section !== "roadmap" && (
-        <section className="flex flex-col items-start justify-between gap-4 rounded-3xl border border-[#F08A60]/40 bg-gradient-to-r from-[#133442] via-[#1B3A4B] to-[#232542] p-5 shadow-[0_14px_40px_rgba(0,0,0,0.3)] sm:flex-row sm:items-center">
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold tracking-wider text-[#F5A07C] uppercase">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-[#F08A60]" />
-              Próximo nivel para {settings.businessName}
-            </span>
-            <h3 className="text-base font-black text-[#FAF4EE]">
-              ¿Querés vender en automático 24/7 con Mercado Pago y Club de
-              Socios?
-            </h3>
-            <p className="text-xs text-[#C7D6DC]">
-              Mirá las vistas previas y cómo se conecta con tu asistente actual
-              sin doble carga.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSection("roadmap")}
-            className="cta-mejoras-animated shrink-0 cursor-pointer rounded-2xl bg-gradient-to-r from-[#F08A60] via-[#F2966B] to-[#9B5DE5] px-6 py-3.5 text-xs font-black text-white transition duration-200 hover:scale-[1.03] active:scale-[0.98]"
-          >
-            <span className="relative z-10 flex items-center gap-2">
-              <span>✨ Ver posibles mejoras</span>
-              <span className="cta-arrow-animated text-sm">→</span>
-            </span>
-          </button>
-        </section>
-      )}
 
       {/* Pie de página: Atribución grande y limpia sin fondo de Panda Developer */}
       <footer className="flex flex-col items-center justify-between gap-4 rounded-3xl border border-white/10 bg-[#0B1F28]/90 px-6 py-5 sm:flex-row">
@@ -2224,6 +2027,25 @@ export function NahuelPanel({
             </p>
           </div>
         </div>
+
+        <a
+          href={`https://wa.me/5493471510568?text=${encodeURIComponent(
+            "¡Hola Panda Developer! Te escribo desde el panel de Andino.",
+          )}`}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Contacto por WhatsApp con Panda Developer"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="h-4 w-4 fill-current text-emerald-300"
+          >
+            <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.78 14.12c-.24.68-1.4 1.3-1.95 1.38-.52.08-1.18.11-1.9-.12-.44-.14-1-.33-1.72-.64-3.02-1.3-4.99-4.35-5.14-4.55-.15-.2-1.23-1.64-1.23-3.13 0-1.49.78-2.22 1.06-2.52.28-.3.6-.38.8-.38h.58c.18 0 .44-.07.69.53.26.62.87 2.13.95 2.29.08.16.13.35.03.55-.1.2-.15.33-.3.5-.15.17-.32.39-.45.52-.15.15-.31.31-.13.62.18.3.8 1.32 1.72 2.14 1.18 1.05 2.18 1.38 2.48 1.53.3.15.48.13.66-.08.18-.2.75-.88.95-1.18.2-.3.4-.25.68-.15.28.1 1.76.83 2.06.98.3.15.5.22.58.35.08.13.08.73-.16 1.41z" />
+          </svg>
+          <span>Contacto</span>
+        </a>
       </footer>
 
       {/* Modal Lightbox para ampliar imágenes del Roadmap */}

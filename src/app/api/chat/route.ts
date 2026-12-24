@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { generateNahueReply, type ChatTurn } from "@/modules/ai/responder";
 import {
   appendActivityLog,
+  findClubMemberByPhoneOrCode,
   findCustomerProfileByPhone,
   flushNahueStateToCloud,
   recordCustomerInteraction,
@@ -61,12 +62,20 @@ export async function POST(request: NextRequest) {
   const initialCustomerName =
     body.customerName?.trim() || existingProfile?.name || null;
 
+  const clubInfo = body.customerPhone
+    ? findClubMemberByPhoneOrCode({ phone: body.customerPhone })
+    : null;
+  const storeOrigin = new URL(request.url).origin.replace(/\/+$/, "");
+
   const result = await generateNahueReply({
     messages,
     settings: state.settings,
     faqs: state.faqs,
     catalog: state.catalog,
     customerName: initialCustomerName,
+    clubInfo,
+    membershipTiers: state.membershipTiers,
+    storeUrl: `${storeOrigin}/tienda`,
   });
 
   const lastUser =

@@ -1,8 +1,10 @@
 import { callLlmText } from "@/modules/ai/llm";
 import type {
   CatalogItem,
+  ClubMember,
   CustomerIntent,
   KnowledgeFaqItem,
+  MembershipTier,
   NahueSettings,
 } from "@/modules/ai/store";
 
@@ -318,6 +320,9 @@ export function buildKnowledgeFallbackReply(params: {
   faqs: KnowledgeFaqItem[];
   catalog?: CatalogItem[];
   customerName?: string | null;
+  clubInfo?: { member: ClubMember; tier: MembershipTier } | null;
+  membershipTiers?: MembershipTier[];
+  storeUrl?: string | null;
 }): NahueReplyResult {
   const history = params.messages;
   const catalog = params.catalog ?? [];
@@ -367,12 +372,50 @@ export function buildKnowledgeFallbackReply(params: {
   const catalogMatches = matchCatalogItems(lastUser, catalog);
   if (catalogMatches.length > 0) {
     const lines = catalogMatches.slice(0, 4).map(formatCatalogLine).join("\n");
+    const clubBenefit = params.clubInfo
+      ? `\n\nPor ser **${params.clubInfo.tier.name}** (código \`${params.clubInfo.member.referralCode}\`) tenés **${params.clubInfo.tier.discountPercent}% OFF**${params.clubInfo.tier.freeShipping ? " + envío bonificado" : ""}.`
+      : "";
+    const buyLink =
+      params.settings.storeEnabled && params.storeUrl
+        ? `\nPodés comprarlo directo en nuestra tienda online (${params.storeUrl}) con Mercado Pago o ${params.settings.transferDiscountPercent}% OFF por transferencia.`
+        : "\nSi querés reservar o pedir alguno, decime cuál y la cantidad.";
     return attachMeta({
-      reply: `${intro}esto es lo vigente en **${params.settings.businessName}**:\n${lines}\n\nSi querés reservar o pedir alguno, decime cuál y la cantidad.`,
+      reply: `${intro}esto es lo vigente en **${params.settings.businessName}**:\n${lines}${clubBenefit}${buyLink}`,
       source: "knowledge_base",
       needsHuman: false,
       matchedFaqId: null,
     });
+  }
+
+  if (
+    params.settings.clubEnabled &&
+    /(club|membresia|socio|afiliado|referido|codigo|vip)/.test(
+      normalizeText(lastUser),
+    )
+  ) {
+    const activeTiers = (params.membershipTiers ?? []).filter((t) => t.active);
+    if (params.clubInfo) {
+      return attachMeta({
+        reply: `${intro}sos socio activo en **${params.clubInfo.tier.name}**. Tu código es **${params.clubInfo.member.referralCode}** (**${params.clubInfo.tier.discountPercent}% OFF**${params.clubInfo.tier.freeShipping ? " + envío bonificado" : ""} y ${params.clubInfo.tier.affiliateCommissionPercent}% de comisión por referidos).`,
+        source: "knowledge_base",
+        needsHuman: false,
+        matchedFaqId: null,
+      });
+    }
+    if (activeTiers.length > 0) {
+      const tiersText = activeTiers
+        .map(
+          (t) =>
+            `• **${t.name}** ($${t.monthlyPrice.toLocaleString("es-AR")}/mes): ${t.discountPercent}% OFF en tienda y WhatsApp${t.freeShipping ? " + envíos gratis" : ""}`,
+        )
+        .join("\n");
+      return attachMeta({
+        reply: `${intro}en **${params.settings.businessName}** tenemos el **${params.settings.clubDropTitle}**:\n${tiersText}${params.storeUrl ? `\nPodés pedir tu alta y código de afiliado desde ${params.storeUrl}` : ""}`,
+        source: "knowledge_base",
+        needsHuman: false,
+        matchedFaqId: null,
+      });
+    }
   }
 
   if (isPriceOrCatalogQuery(lastUser)) {
@@ -488,6 +531,9 @@ export async function generateNahueReply(params: {
   faqs: KnowledgeFaqItem[];
   catalog?: CatalogItem[];
   customerName?: string | null;
+  clubInfo?: { member: ClubMember; tier: MembershipTier } | null;
+  membershipTiers?: MembershipTier[];
+  storeUrl?: string | null;
 }): Promise<NahueReplyResult> {
   const catalog = params.catalog ?? [];
   const cleanMessages = params.messages
@@ -507,6 +553,9 @@ export async function generateNahueReply(params: {
       faqs: params.faqs,
       catalog,
       customerName: params.customerName,
+      clubInfo: params.clubInfo,
+      membershipTiers: params.membershipTiers,
+      storeUrl: params.storeUrl,
     });
   }
 
@@ -536,10 +585,22 @@ export async function generateNahueReply(params: {
           .join("\n")
       : "Sin productos cargados.";
 
+  const storeContext = params.settings.storeEnabled
+    ? `Tienda online activa${params.storeUrl ? `: ${params.storeUrl}` : " (/tienda)"} | Descuento por transferencia: ${params.settings.transferDiscountPercent}% | Envío: $${params.settings.shippingFlatFee.toLocaleString("es-AR")}${params.settings.freeShippingThreshold > 0 ? ` (gratis desde $${params.settings.freeShippingThreshold.toLocaleString("es-AR")})` : ""}. Ofrecé el link directo de la tienda para pagar con Mercado Pago o transferencia cuando quieran comprar.`
+    : "Tienda web pausada.";
+
+  const clubContext = params.clubInfo
+    ? `ESTE CLIENTE ES SOCIO ACTIVO DEL CLUB ANDINO (${params.clubInfo.tier.name}): código ${params.clubInfo.member.referralCode}, ${params.clubInfo.tier.discountPercent}% OFF automático${params.clubInfo.tier.freeShipping ? ", envío bonificado" : ""}. Reconocé sus beneficios al cotizar.`
+    : params.settings.clubEnabled
+      ? `Club Andino activo (${params.settings.clubDropTitle}): ${(params.membershipTiers ?? []).filter((t) => t.active).map((t) => `${t.name} $${t.monthlyPrice.toLocaleString("es-AR")}/mes (${t.discountPercent}% OFF)`).join(" | ")}.`
+      : "Club Andino inactivo.";
+
   const systemInstruction = `Sos ${params.settings.assistantName}, el asistente oficial de ventas y atención de ${params.settings.businessName}.
 Horario vigente del negocio: ${params.settings.businessHours}
 Tono requerido: ${params.settings.tone}.
 Reglas: ${params.settings.systemRules}
+${storeContext}
+${clubContext}
 ${effectiveName ? `Nombre del cliente: ${effectiveName}. Llamalo por su nombre de forma natural.` : shouldAskName ? "Todavía no sabés el nombre del cliente: respondé su consulta con claridad y al final preguntale brevemente cómo se llama ('¿Cómo te llamás así te atiendo mejor?') para dejarlo registrado." : ""}
 ${alreadyGreeted ? "Ya saludaste al iniciar: NO repitas 'Hola' ni 'Soy Nahue'; andá directo a responder." : "Saludá amablemente solo en esta primera respuesta."}
 Respondé únicamente con precios, productos y disponibilidad reales del catálogo oficial; nunca inventes montos.
@@ -580,5 +641,8 @@ ${faqContext || "Sin preguntas frecuentes cargadas todavía."}`;
     faqs: params.faqs,
     catalog,
     customerName: effectiveName,
+    clubInfo: params.clubInfo,
+    membershipTiers: params.membershipTiers,
+    storeUrl: params.storeUrl,
   });
 }

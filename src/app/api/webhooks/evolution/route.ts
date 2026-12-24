@@ -5,6 +5,7 @@ import { generateNahueReply } from "@/modules/ai/responder";
 import {
   appendActivityLog,
   appendCustomerThreadExchange,
+  findClubMemberByPhoneOrCode,
   findCustomerProfileByPhone,
   flushNahueStateToCloud,
   getCustomerThreadTurns,
@@ -370,15 +371,22 @@ export async function POST(request: NextRequest) {
 
   // 4. Respuesta automática al cliente con memoria conversacional + CRM + OpenAI + catálogo oficial de Andino
   const existingProfile = findCustomerProfileByPhone(fromPhone);
+  const clubInfo = findClubMemberByPhoneOrCode({ phone: fromPhone });
   const pushName = payload.data?.pushName?.trim() || null;
-  const knownName = existingProfile?.name || pushName;
+  const knownName = existingProfile?.name || clubInfo?.member.name || pushName;
   const previousTurns = getCustomerThreadTurns(fromPhone);
+  const appOrigin = (
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || new URL(request.url).origin
+  ).replace(/\/+$/, "");
   const result = await generateNahueReply({
     messages: [...previousTurns, { role: "user", content: textBody }],
     settings: state.settings,
     faqs: state.faqs,
     catalog: state.catalog,
     customerName: knownName,
+    clubInfo,
+    membershipTiers: state.membershipTiers,
+    storeUrl: `${appOrigin}/tienda`,
   });
 
   const resolvedName = result.detectedName || knownName;

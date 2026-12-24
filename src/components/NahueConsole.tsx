@@ -820,6 +820,13 @@ export function NahueConsole({
           </button>
 
           <Link
+            href="/tienda"
+            className="rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs font-extrabold text-[#FAF4EE] transition hover:border-[#F08A60]/60 hover:bg-white/15"
+          >
+            Tienda →
+          </Link>
+
+          <Link
             href="/panel"
             className="rounded-full border border-[#F08A60]/50 bg-[#F08A60] px-3.5 py-1 text-xs font-extrabold text-[#0B1F28] transition hover:bg-[#F5A07C]"
           >

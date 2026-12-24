@@ -10,28 +10,28 @@ const SIZE_CONFIG: Record<
   { box: string; radius: string; px: number; depth: number }
 > = {
   sm: {
-    box: "h-16 w-16",
-    radius: "rounded-2xl",
-    px: 64,
-    depth: 5,
-  },
-  md: {
     box: "h-20 w-20 sm:h-24 sm:w-24",
     radius: "rounded-2xl",
     px: 96,
-    depth: 7,
+    depth: 6,
+  },
+  md: {
+    box: "h-24 w-24 sm:h-28 sm:w-28",
+    radius: "rounded-3xl",
+    px: 112,
+    depth: 8,
   },
   lg: {
-    box: "h-32 w-32 sm:h-36 sm:w-36",
+    box: "h-36 w-36 sm:h-40 sm:w-40",
     radius: "rounded-3xl",
-    px: 144,
-    depth: 9,
+    px: 160,
+    depth: 10,
   },
 };
 
 /**
- * Logo tridimensional de Andino con relieve, movimiento orgánico sutil
- * y reflejos especulares acoplados en tiempo real al ángulo de inclinación.
+ * Isotipo tridimensional de Andino (sin texto interior ni animaciones de reflejo),
+ * manteniendo volumen 3D y movimiento orgánico sutil.
  */
 export function AndinoLogo3D({
   size = "md",
@@ -45,9 +45,6 @@ export function AndinoLogo3D({
   const cfg = SIZE_CONFIG[size];
   const cardRef = useRef<HTMLDivElement | null>(null);
   const shadowRef = useRef<HTMLDivElement | null>(null);
-  const spotRef = useRef<HTMLDivElement | null>(null);
-  const streakRef = useRef<HTMLDivElement | null>(null);
-  const rimRef = useRef<HTMLDivElement | null>(null);
 
   const pointerTarget = useRef<{ active: boolean; nx: number; ny: number }>({
     active: false,
@@ -96,36 +93,10 @@ export function AndinoLogo3D({
         cardRef.current.style.transform = `translate3d(0, ${currentFloat.toFixed(2)}px, 0) rotateX(${currentRx.toFixed(2)}deg) rotateY(${currentRy.toFixed(2)}deg)`;
       }
 
-      // Sombra ambiental opuesta al ángulo de inclinación
       if (shadowRef.current) {
         const sx = (-currentRy * 0.75).toFixed(2);
         const sy = (10 + currentRx * 0.55 - currentFloat * 0.4).toFixed(2);
         shadowRef.current.style.transform = `translate3d(${sx}px, ${sy}px, -12px) scale(0.92)`;
-      }
-
-      // Reflejo especular radial que se desplaza al moverse la placa
-      if (spotRef.current) {
-        const lx = (currentRy * 2.9).toFixed(2);
-        const ly = (-currentRx * 2.9).toFixed(2);
-        spotRef.current.style.transform = `translate3d(${lx}%, ${ly}%, 0)`;
-      }
-
-      // Banda diagonal de brillo que barre acorde al ángulo
-      if (streakRef.current) {
-        const shift = (currentRy * 5.5 + currentRx * 2.8).toFixed(2);
-        const tilt = (-22 + currentRy * 0.6).toFixed(2);
-        streakRef.current.style.transform = `translate3d(${shift}%, 0, 0) skewX(${tilt}deg)`;
-        const intensity = Math.min(
-          0.95,
-          0.38 + (Math.abs(currentRy) + Math.abs(currentRx)) / 24,
-        );
-        streakRef.current.style.opacity = intensity.toFixed(2);
-      }
-
-      // Brillo de borde biselado sincronizado con la luz
-      if (rimRef.current) {
-        const angle = (125 + currentRy * 4 - currentRx * 3).toFixed(1);
-        rimRef.current.style.background = `linear-gradient(${angle}deg, rgba(255,232,216,0.52) 0%, rgba(240,138,96,0.18) 38%, rgba(11,31,40,0.25) 70%, rgba(250,244,238,0.3) 100%)`;
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -175,7 +146,6 @@ export function AndinoLogo3D({
           willChange: "transform",
         }}
       >
-        {/* Capa posterior de grosor / extrusión */}
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 ${cfg.radius} border border-[#F08A60]/40 bg-gradient-to-br from-[#8D4B32] via-[#102935] to-[#08161D]`}
@@ -184,7 +154,6 @@ export function AndinoLogo3D({
           }}
         />
 
-        {/* Capa media de bisel metálico cálido */}
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 ${cfg.radius} border border-[#F5A07C]/35 bg-gradient-to-tr from-[#0B1F28] via-[#173D4D] to-[#C86E4A]/70`}
@@ -193,59 +162,21 @@ export function AndinoLogo3D({
           }}
         />
 
-        {/* Cara frontal con el logo oficial y reflejos dinámicos */}
         <div
-          className={`relative h-full w-full overflow-hidden ${cfg.radius} border border-[#F5A07C]/60 bg-[#133442]`}
+          className={`relative h-full w-full overflow-hidden ${cfg.radius} border border-[#F5A07C]/50 bg-[#133442]`}
           style={{
             transform: "translateZ(4px)",
             boxShadow:
-              "inset 0 1px 1px rgba(255, 236, 224, 0.5), inset 0 -6px 14px rgba(5, 14, 20, 0.65), 0 8px 22px rgba(240, 138, 96, 0.22)",
+              "inset 0 -6px 14px rgba(5, 14, 20, 0.55), 0 8px 22px rgba(0, 0, 0, 0.32)",
           }}
         >
           <Image
-            src="/andino-logo.png"
-            alt="Logo Andino"
+            src="/andino-emblem.jpg"
+            alt="Emblema Andino"
             width={cfg.px}
             height={cfg.px}
             priority={priority}
-            className="h-full w-full object-contain"
-          />
-
-          {/* Borde luminoso biselado que cambia con la inclinación */}
-          <div
-            ref={rimRef}
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-0 ${cfg.radius} mix-blend-screen opacity-45`}
-            style={{
-              WebkitMask:
-                "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-              WebkitMaskComposite: "xor",
-              maskComposite: "exclude",
-              padding: "1.5px",
-            }}
-          />
-
-          {/* Reflejo especular radial que acompaña el movimiento */}
-          <div
-            ref={spotRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-6 mix-blend-screen"
-            style={{
-              background:
-                "radial-gradient(circle at 38% 30%, rgba(255, 242, 232, 0.36) 0%, rgba(245, 160, 124, 0.14) 34%, transparent 66%)",
-            }}
-          />
-
-          {/* Destello diagonal satinado sincronizado con la rotación */}
-          <div
-            ref={streakRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-y-4 -left-1/2 w-[90%] mix-blend-screen opacity-55"
-            style={{
-              background:
-                "linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.08) 32%, rgba(255, 244, 236, 0.34) 50%, rgba(245, 160, 124, 0.16) 62%, transparent 100%)",
-              transform: "translate3d(0%, 0, 0) skewX(-22deg)",
-            }}
+            className="h-full w-full scale-110 object-cover"
           />
         </div>
       </div>

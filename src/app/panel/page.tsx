@@ -15,7 +15,7 @@ export default async function PanelPage() {
 
   if (!session.authenticated) {
     return (
-      <main className="min-h-screen bg-[#0B1F28] text-[#FAF4EE]">
+      <main className="min-h-screen bg-transparent text-[#FAF4EE]">
         <PanelLogin />
       </main>
     );
@@ -40,7 +40,7 @@ export default async function PanelPage() {
   }));
 
   return (
-    <main className="min-h-screen bg-[#0B1F28] text-[#FAF4EE]">
+    <main className="min-h-screen bg-transparent text-[#FAF4EE]">
       <NahuelPanel
         initialSettings={state.settings}
         initialBilling={state.billing}
@@ -48,11 +48,17 @@ export default async function PanelPage() {
         initialFaqs={state.faqs}
         initialCustomers={state.customers}
         initialRecoverableIds={recoverableIds}
+        initialTiers={state.membershipTiers}
+        initialMembers={state.clubMembers}
+        initialOrders={state.orders}
         initialPausedPhones={state.pausedPhones}
         initialHistory={initialHistory}
         initialLogs={state.logs}
         openaiConfigured={providers.openai}
         geminiConfigured={providers.gemini}
+        mercadoPagoConfigured={Boolean(
+          process.env.MERCADOPAGO_ACCESS_TOKEN?.trim(),
+        )}
         storageMode={getStorageMode()}
         signedInUser={session.username ?? "andinoadm"}
       />

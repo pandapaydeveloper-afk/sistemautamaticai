@@ -32,7 +32,7 @@ export default async function HomePage() {
   }));
 
   return (
-    <main className="min-h-screen bg-[#0B1F28] text-[#FAF4EE]">
+    <main className="min-h-screen bg-transparent text-[#FAF4EE]">
       <NahueConsole
         initialSettings={state.settings}
         initialCatalog={state.catalog}

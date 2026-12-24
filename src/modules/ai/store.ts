@@ -1,5 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+import {
+  calculateStoreQuote,
+  matchActiveMember,
+  type CartSelectionInput,
+  type StorePurchaseMode,
+} from "@/modules/commerce/pricing";
 
 export type AiProvider = "gemini" | "openai";
 
@@ -7,6 +13,7 @@ export interface CatalogItem {
   id: string;
   name: string;
   price: number;
+  wholesalePrice?: number | null;
   currency: string;
   category: string;
   description: string;
@@ -60,6 +67,86 @@ export interface KnowledgeFaqItem {
   active: boolean;
 }
 
+export interface MembershipTier {
+  id: string;
+  name: string;
+  badge: string;
+  monthlyPrice: number;
+  annualPrice: number;
+  discountPercent: number;
+  affiliateCommissionPercent: number;
+  freeShipping: boolean;
+  earlyAccessHours: number;
+  perks: string[];
+  active: boolean;
+}
+
+export type ClubMemberStatus = "activo" | "pausado" | "pendiente";
+
+export interface ClubMember {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  tierId: string;
+  referralCode: string;
+  billingCycle: "mensual" | "anual";
+  status: ClubMemberStatus;
+  referredByCode: string | null;
+  affiliateCreditsArs: number;
+  totalOrdersReferred: number;
+  totalSalesReferredArs: number;
+  joinedAt: string;
+  notes: string;
+}
+
+export type StoreOrderStatus =
+  | "pendiente"
+  | "pagado"
+  | "preparando"
+  | "enviado"
+  | "cancelado";
+
+export interface StoreOrderItem {
+  catalogId: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  variant?: string;
+}
+
+export interface StoreOrder {
+  id: string;
+  orderNumber: string;
+  purchaseMode?: StorePurchaseMode;
+  createdAt: string;
+  updatedAt: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  shippingAddress: string;
+  notes: string;
+  items: StoreOrderItem[];
+  paymentMethod: "mercadopago" | "transferencia";
+  paymentProvider: "mercadopago_live" | "mercadopago_simulator" | "transferencia_directa";
+  mpPreferenceId: string | null;
+  mpPaymentId: string | null;
+  mpInitPoint: string | null;
+  subtotalArs: number;
+  wholesaleSavingsArs?: number;
+  memberDiscountArs: number;
+  transferDiscountArs: number;
+  shippingArs: number;
+  totalArs: number;
+  appliedCode: string | null;
+  memberId: string | null;
+  affiliateMemberId: string | null;
+  affiliateCommissionArs: number;
+  status: StoreOrderStatus;
+  stockDeducted: boolean;
+}
+
 export interface NahueSettings {
   botEnabled: boolean;
   aiProvider: AiProvider;
@@ -76,6 +163,20 @@ export interface NahueSettings {
   recoveryEnabled: boolean;
   recoveryDelayMinutes: number;
   recoveryTemplate: string;
+  storeEnabled: boolean;
+  storeHeadline: string;
+  wholesaleEnabled: boolean;
+  wholesaleMinUnits: number;
+  wholesaleDiscountPercent: number;
+  wholesaleHeadline: string;
+  transferDiscountPercent: number;
+  transferAlias: string;
+  transferHolder: string;
+  shippingFlatFee: number;
+  freeShippingThreshold: number;
+  clubEnabled: boolean;
+  clubDropTitle: string;
+  clubEarlyAccessHours: number;
 }
 
 export type AdminOperation =
@@ -84,6 +185,7 @@ export type AdminOperation =
       id?: string;
       name: string;
       price: number;
+      wholesalePrice?: number | null;
       currency?: string;
       category?: string;
       description?: string;
@@ -148,6 +250,8 @@ export interface StateSnapshot {
   faqs: KnowledgeFaqItem[];
   catalog: CatalogItem[];
   pausedPhones: string[];
+  membershipTiers?: MembershipTier[];
+  clubMembers?: ClubMember[];
 }
 
 export interface ChangeHistoryEntry {
@@ -199,6 +303,9 @@ export interface NahueState {
   catalog: CatalogItem[];
   faqs: KnowledgeFaqItem[];
   customers: CustomerProfile[];
+  membershipTiers: MembershipTier[];
+  clubMembers: ClubMember[];
+  orders: StoreOrder[];
   pausedPhones: string[];
   pendingActions: Record<string, PendingAdminAction>;
   customerThreads: Record<string, CustomerThread>;
@@ -227,6 +334,22 @@ const initialState: NahueState = {
     recoveryDelayMinutes: 30,
     recoveryTemplate:
       "¡Hola {{nombre}}! 👋 Te escribo de Andino por tu consulta sobre {{interes}}. ¿Te quedó alguna duda sobre talles, envíos o medios de pago? Si querés te reservo el tuyo.",
+    storeEnabled: true,
+    storeHeadline:
+      "Sombreros artesanales hechos a mano — 100% lana de oveja y pelo de conejo",
+    wholesaleEnabled: true,
+    wholesaleMinUnits: 5,
+    wholesaleDiscountPercent: 25,
+    wholesaleHeadline:
+      "Precios especiales por volumen para comercios, revendedores y eventos",
+    transferDiscountPercent: 10,
+    transferAlias: "ANDINO.SOMBREROS",
+    transferHolder: "Andino Sombreros Artesanales",
+    shippingFlatFee: 9500,
+    freeShippingThreshold: 120000,
+    clubEnabled: true,
+    clubDropTitle: "Colección Cordillera — Drop Limitado",
+    clubEarlyAccessHours: 48,
   },
   billing: {
     budgetUsd: 5,
@@ -298,6 +421,63 @@ const initialState: NahueState = {
     },
   ],
   customers: [],
+  membershipTiers: [
+    {
+      id: "tier-socio-clasico",
+      name: "Classic",
+      badge: "CLASSIC",
+      monthlyPrice: 12000,
+      annualPrice: 115000,
+      discountPercent: 10,
+      affiliateCommissionPercent: 5,
+      freeShipping: false,
+      earlyAccessHours: 24,
+      perks: [
+        "Tarjeta virtual Classic plateada con código personal",
+        "10% OFF automático en tienda y WhatsApp",
+        "Acceso anticipado 24 hs antes a drops limitados",
+        "Código de referido con 5% de comisión",
+      ],
+      active: true,
+    },
+    {
+      id: "tier-artesano-vip",
+      name: "Gold",
+      badge: "GOLD",
+      monthlyPrice: 24000,
+      annualPrice: 230000,
+      discountPercent: 20,
+      affiliateCommissionPercent: 10,
+      freeShipping: true,
+      earlyAccessHours: 48,
+      perks: [
+        "Tarjeta virtual Gold dorada VIP con beneficios exclusivos",
+        "20% OFF preferencial en toda la colección",
+        "Envíos bonificados a todo el país",
+        "Acceso anticipado 48 hs a piezas únicas y 10% por referidos",
+      ],
+      active: true,
+    },
+  ],
+  clubMembers: [
+    {
+      id: "mem-andino-vip",
+      name: "Embajador Andino",
+      phone: "+5493885202494",
+      email: "club@andino.ar",
+      tierId: "tier-artesano-vip",
+      referralCode: "ANDINO-VIP",
+      billingCycle: "anual",
+      status: "activo",
+      referredByCode: null,
+      affiliateCreditsArs: 0,
+      totalOrdersReferred: 0,
+      totalSalesReferredArs: 0,
+      joinedAt: "2026-12-01T12:00:00.000Z",
+      notes: "Socio Gold oficial inicial del Club Andino (editable desde /panel).",
+    },
+  ],
+  orders: [],
   pausedPhones: [],
   pendingActions: {},
   customerThreads: {},
@@ -372,6 +552,74 @@ function hydrateState(raw: Partial<NahueState>): NahueState {
         raw.settings.recoveryTemplate.trim().length > 0
           ? raw.settings.recoveryTemplate
           : base.settings.recoveryTemplate,
+      storeEnabled:
+        typeof raw.settings?.storeEnabled === "boolean"
+          ? raw.settings.storeEnabled
+          : base.settings.storeEnabled,
+      storeHeadline:
+        typeof raw.settings?.storeHeadline === "string" &&
+        raw.settings.storeHeadline.trim().length > 0
+          ? raw.settings.storeHeadline
+          : base.settings.storeHeadline,
+      wholesaleEnabled:
+        typeof raw.settings?.wholesaleEnabled === "boolean"
+          ? raw.settings.wholesaleEnabled
+          : base.settings.wholesaleEnabled,
+      wholesaleMinUnits:
+        typeof raw.settings?.wholesaleMinUnits === "number" &&
+        Number.isFinite(raw.settings.wholesaleMinUnits) &&
+        raw.settings.wholesaleMinUnits >= 1
+          ? Math.round(raw.settings.wholesaleMinUnits)
+          : base.settings.wholesaleMinUnits,
+      wholesaleDiscountPercent:
+        typeof raw.settings?.wholesaleDiscountPercent === "number" &&
+        Number.isFinite(raw.settings.wholesaleDiscountPercent)
+          ? raw.settings.wholesaleDiscountPercent
+          : base.settings.wholesaleDiscountPercent,
+      wholesaleHeadline:
+        typeof raw.settings?.wholesaleHeadline === "string" &&
+        raw.settings.wholesaleHeadline.trim().length > 0
+          ? raw.settings.wholesaleHeadline
+          : base.settings.wholesaleHeadline,
+      transferDiscountPercent:
+        typeof raw.settings?.transferDiscountPercent === "number" &&
+        Number.isFinite(raw.settings.transferDiscountPercent)
+          ? raw.settings.transferDiscountPercent
+          : base.settings.transferDiscountPercent,
+      transferAlias:
+        typeof raw.settings?.transferAlias === "string" &&
+        raw.settings.transferAlias.trim().length > 0
+          ? raw.settings.transferAlias
+          : base.settings.transferAlias,
+      transferHolder:
+        typeof raw.settings?.transferHolder === "string" &&
+        raw.settings.transferHolder.trim().length > 0
+          ? raw.settings.transferHolder
+          : base.settings.transferHolder,
+      shippingFlatFee:
+        typeof raw.settings?.shippingFlatFee === "number" &&
+        Number.isFinite(raw.settings.shippingFlatFee)
+          ? raw.settings.shippingFlatFee
+          : base.settings.shippingFlatFee,
+      freeShippingThreshold:
+        typeof raw.settings?.freeShippingThreshold === "number" &&
+        Number.isFinite(raw.settings.freeShippingThreshold)
+          ? raw.settings.freeShippingThreshold
+          : base.settings.freeShippingThreshold,
+      clubEnabled:
+        typeof raw.settings?.clubEnabled === "boolean"
+          ? raw.settings.clubEnabled
+          : base.settings.clubEnabled,
+      clubDropTitle:
+        typeof raw.settings?.clubDropTitle === "string" &&
+        raw.settings.clubDropTitle.trim().length > 0
+          ? raw.settings.clubDropTitle
+          : base.settings.clubDropTitle,
+      clubEarlyAccessHours:
+        typeof raw.settings?.clubEarlyAccessHours === "number" &&
+        Number.isFinite(raw.settings.clubEarlyAccessHours)
+          ? raw.settings.clubEarlyAccessHours
+          : base.settings.clubEarlyAccessHours,
       adminPhones: Array.isArray(raw.settings?.adminPhones)
         ? raw.settings.adminPhones
         : base.settings.adminPhones,
@@ -393,6 +641,14 @@ function hydrateState(raw: Partial<NahueState>): NahueState {
     catalog: Array.isArray(raw.catalog) ? raw.catalog : base.catalog,
     faqs: Array.isArray(raw.faqs) ? raw.faqs : base.faqs,
     customers: Array.isArray(raw.customers) ? raw.customers.slice(0, 100) : [],
+    membershipTiers:
+      Array.isArray(raw.membershipTiers) && raw.membershipTiers.length > 0
+        ? raw.membershipTiers
+        : base.membershipTiers,
+    clubMembers: Array.isArray(raw.clubMembers)
+      ? raw.clubMembers
+      : base.clubMembers,
+    orders: Array.isArray(raw.orders) ? raw.orders.slice(0, 120) : [],
     pausedPhones: Array.isArray(raw.pausedPhones) ? raw.pausedPhones : [],
     pendingActions:
       raw.pendingActions && typeof raw.pendingActions === "object"
@@ -567,6 +823,8 @@ function createSnapshot(state: NahueState): StateSnapshot {
     faqs: state.faqs,
     catalog: state.catalog,
     pausedPhones: state.pausedPhones,
+    membershipTiers: state.membershipTiers,
+    clubMembers: state.clubMembers,
   });
 }
 
@@ -746,6 +1004,10 @@ export function applyAdminOperations(params: {
           ...current,
           name: op.name.trim() || current.name,
           price: op.price,
+          wholesalePrice:
+            op.wholesalePrice !== undefined
+              ? op.wholesalePrice
+              : current.wholesalePrice,
           currency: op.currency ?? current.currency,
           category: op.category ?? current.category,
           description: op.description ?? current.description,
@@ -760,6 +1022,10 @@ export function applyAdminOperations(params: {
           id: `cat-${Date.now()}-${Math.random().toString(16).slice(2, 5)}`,
           name: op.name.trim(),
           price: op.price,
+          wholesalePrice:
+            typeof op.wholesalePrice === "number" && op.wholesalePrice > 0
+              ? op.wholesalePrice
+              : null,
           currency: op.currency ?? "ARS",
           category: op.category ?? "Sombreros",
           description:
@@ -941,6 +1207,12 @@ export function revertChangeById(params: {
   state.faqs = restored.faqs;
   state.catalog = restored.catalog;
   state.pausedPhones = restored.pausedPhones;
+  if (Array.isArray(restored.membershipTiers)) {
+    state.membershipTiers = restored.membershipTiers;
+  }
+  if (Array.isArray(restored.clubMembers)) {
+    state.clubMembers = restored.clubMembers;
+  }
   target.revertedAt = new Date().toISOString();
   target.revertedBy = params.actorName;
 
@@ -1001,6 +1273,7 @@ export function upsertCatalogItemFromUi(item: {
   id?: string;
   name: string;
   price: number;
+  wholesalePrice?: number | null;
   category?: string;
   description?: string;
   specs?: string;
@@ -1509,4 +1782,575 @@ export function markCustomerRecoverySent(
   state.customers[idx] = updated;
   persistState(state);
   return updated;
+}
+
+
+// ---------------------------------------------------------------------------
+// Módulos V2: Tienda sincronizada con Mercado Pago y Club Andino (Membresías/Afiliados)
+// ---------------------------------------------------------------------------
+
+export function seedDemoCatalogFromUi(): CatalogItem[] {
+  const state = getNahueState();
+  if (state.catalog.length > 0) {
+    return state.catalog;
+  }
+  const previousSnapshot = createSnapshot(state);
+  const demoItems: CatalogItem[] = [
+    {
+      id: "cat-andino-gaucho",
+      name: "Sombrero Gaucho Clásico",
+      price: 85000,
+      currency: "ARS",
+      category: "Lana de Oveja",
+      specs: "100% lana de oveja merino • Ala 9 cm • Talles 55 a 61 cm",
+      description:
+        "Tejido y modelado artesanalmente en horma tradicional con toquilla trenzada a mano.",
+      imageUrl: "/products/gaucho.jpg",
+      stockQuantity: 6,
+      available: true,
+    },
+    {
+      id: "cat-andino-cordillera",
+      name: "Sombrero Cordillera VIP",
+      price: 128000,
+      currency: "ARS",
+      category: "Pelo de Conejo",
+      specs: "100% pelo de conejo afieltrado • Acabado aterciopelado • Talles 55 a 60 cm",
+      description:
+        "Pieza liviana e impermeable de alta durabilidad con banda interior de cuero.",
+      imageUrl: "/products/cordillera.jpg",
+      stockQuantity: 4,
+      available: true,
+    },
+    {
+      id: "cat-andino-altiplano",
+      name: "Sombrero Altiplano Ala Ancha",
+      price: 96000,
+      currency: "ARS",
+      category: "Lana de Oveja",
+      specs: "100% lana de oveja • Ala ancha 10.5 cm • Color vicuña natural",
+      description:
+        "Silueta versátil pensada para campo, ciudad y eventos al aire libre.",
+      imageUrl: "/products/altiplano.jpg",
+      stockQuantity: 5,
+      available: true,
+    },
+  ];
+  state.catalog = demoItems;
+  recordHistoryEntry(state, {
+    previousSnapshot,
+    actorPhone: "web-admin",
+    actorName: "Panel Web",
+    channel: "web",
+    inputType: "ui",
+    rawCommand: "seed_demo_catalog",
+    summary: "Carga inicial de 3 sombreros artesanales de muestra editables",
+  });
+  persistState(state);
+  return state.catalog;
+}
+
+export function upsertMembershipTierFromUi(input: {
+  id?: string;
+  name: string;
+  badge?: string;
+  monthlyPrice: number;
+  annualPrice?: number;
+  discountPercent: number;
+  affiliateCommissionPercent: number;
+  freeShipping: boolean;
+  earlyAccessHours?: number;
+  perks?: string[];
+  active?: boolean;
+}): MembershipTier {
+  const state = getNahueState();
+  const previousSnapshot = createSnapshot(state);
+  const existingIdx = input.id
+    ? state.membershipTiers.findIndex((t) => t.id === input.id)
+    : state.membershipTiers.findIndex(
+        (t) => normalizeMatchText(t.name) === normalizeMatchText(input.name),
+      );
+
+  const monthly = Math.max(0, Math.round(Number(input.monthlyPrice) || 0));
+  const annual =
+    typeof input.annualPrice === "number" && Number.isFinite(input.annualPrice)
+      ? Math.max(0, Math.round(input.annualPrice))
+      : Math.round(monthly * 10);
+
+  const nextTier: MembershipTier = {
+    id:
+      existingIdx >= 0
+        ? state.membershipTiers[existingIdx]!.id
+        : `tier-${Date.now()}-${Math.random().toString(16).slice(2, 5)}`,
+    name: input.name.trim(),
+    badge: (input.badge ?? input.name.trim().split(/\s+/)[0] ?? "VIP").trim(),
+    monthlyPrice: monthly,
+    annualPrice: annual,
+    discountPercent: Math.max(0, Math.min(80, Number(input.discountPercent) || 0)),
+    affiliateCommissionPercent: Math.max(
+      0,
+      Math.min(50, Number(input.affiliateCommissionPercent) || 0),
+    ),
+    freeShipping: Boolean(input.freeShipping),
+    earlyAccessHours: Math.max(0, Math.round(Number(input.earlyAccessHours) || 0)),
+    perks:
+      input.perks && input.perks.length > 0
+        ? input.perks.map((p) => p.trim()).filter(Boolean)
+        : existingIdx >= 0
+          ? state.membershipTiers[existingIdx]!.perks
+          : ["Descuento preferencial en tienda y WhatsApp"],
+    active:
+      typeof input.active === "boolean"
+        ? input.active
+        : existingIdx >= 0
+          ? state.membershipTiers[existingIdx]!.active
+          : true,
+  };
+
+  if (existingIdx >= 0) {
+    state.membershipTiers[existingIdx] = nextTier;
+  } else {
+    state.membershipTiers.push(nextTier);
+  }
+
+  recordHistoryEntry(state, {
+    previousSnapshot,
+    actorPhone: "web-admin",
+    actorName: "Panel Web",
+    channel: "web",
+    inputType: "ui",
+    rawCommand: `upsert_tier:${nextTier.name}`,
+    summary: `Plan Club Andino "${nextTier.name}" guardado (${nextTier.discountPercent}% OFF, comisión ${nextTier.affiliateCommissionPercent}%)`,
+  });
+  persistState(state);
+  return nextTier;
+}
+
+export function toggleMembershipTierFromUi(id: string): MembershipTier | null {
+  const state = getNahueState();
+  const tier = state.membershipTiers.find((t) => t.id === id);
+  if (!tier) return null;
+  const previousSnapshot = createSnapshot(state);
+  tier.active = !tier.active;
+  recordHistoryEntry(state, {
+    previousSnapshot,
+    actorPhone: "web-admin",
+    actorName: "Panel Web",
+    channel: "web",
+    inputType: "ui",
+    rawCommand: `toggle_tier:${id}`,
+    summary: `Plan "${tier.name}" ${tier.active ? "activado" : "pausado"}`,
+  });
+  persistState(state);
+  return tier;
+}
+
+export function deleteMembershipTierFromUi(id: string): boolean {
+  const state = getNahueState();
+  const target = state.membershipTiers.find((t) => t.id === id);
+  if (!target) return false;
+  const previousSnapshot = createSnapshot(state);
+  state.membershipTiers = state.membershipTiers.filter((t) => t.id !== id);
+  recordHistoryEntry(state, {
+    previousSnapshot,
+    actorPhone: "web-admin",
+    actorName: "Panel Web",
+    channel: "web",
+    inputType: "ui",
+    rawCommand: `delete_tier:${id}`,
+    summary: `Plan "${target.name}" eliminado de Club Andino`,
+  });
+  persistState(state);
+  return true;
+}
+
+function generateReferralCode(name: string, state: NahueState): string {
+  const base = name
+    .toUpperCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 8);
+  const prefix = base || "ANDINO";
+  let candidate = `${prefix}-VIP`;
+  let suffix = 2;
+  while (
+    state.clubMembers.some(
+      (m) => m.referralCode.toUpperCase() === candidate.toUpperCase(),
+    )
+  ) {
+    candidate = `${prefix}-${suffix}`;
+    suffix += 1;
+  }
+  return candidate;
+}
+
+export function upsertClubMemberFromUi(input: {
+  id?: string;
+  name: string;
+  phone: string;
+  email?: string;
+  tierId: string;
+  referralCode?: string;
+  billingCycle?: "mensual" | "anual";
+  status?: ClubMemberStatus;
+  referredByCode?: string | null;
+  notes?: string;
+}): ClubMember {
+  const state = getNahueState();
+  const previousSnapshot = createSnapshot(state);
+  const existingIdx = input.id
+    ? state.clubMembers.findIndex((m) => m.id === input.id)
+    : state.clubMembers.findIndex((m) => phonesMatch(m.phone, input.phone));
+
+  const cleanCode =
+    input.referralCode?.trim().toUpperCase().replace(/\s+/g, "-") ||
+    (existingIdx >= 0
+      ? state.clubMembers[existingIdx]!.referralCode
+      : generateReferralCode(input.name, state));
+
+  const existing = existingIdx >= 0 ? state.clubMembers[existingIdx]! : null;
+  const validTier =
+    state.membershipTiers.find((t) => t.id === input.tierId) ??
+    state.membershipTiers[0];
+
+  const member: ClubMember = {
+    id: existing?.id ?? `mem-${Date.now()}-${Math.random().toString(16).slice(2, 5)}`,
+    name: input.name.trim(),
+    phone: input.phone.trim(),
+    email: (input.email ?? existing?.email ?? "").trim(),
+    tierId: validTier?.id ?? input.tierId,
+    referralCode: cleanCode,
+    billingCycle: input.billingCycle ?? existing?.billingCycle ?? "mensual",
+    status: input.status ?? existing?.status ?? "activo",
+    referredByCode:
+      input.referredByCode !== undefined
+        ? input.referredByCode?.trim().toUpperCase() || null
+        : existing?.referredByCode ?? null,
+    affiliateCreditsArs: existing?.affiliateCreditsArs ?? 0,
+    totalOrdersReferred: existing?.totalOrdersReferred ?? 0,
+    totalSalesReferredArs: existing?.totalSalesReferredArs ?? 0,
+    joinedAt: existing?.joinedAt ?? new Date().toISOString(),
+    notes: (input.notes ?? existing?.notes ?? "").trim(),
+  };
+
+  if (existingIdx >= 0) {
+    state.clubMembers[existingIdx] = member;
+  } else {
+    state.clubMembers.unshift(member);
+  }
+
+  recordHistoryEntry(state, {
+    previousSnapshot,
+    actorPhone: "web-admin",
+    actorName: "Panel Web",
+    channel: "web",
+    inputType: "ui",
+    rawCommand: `upsert_member:${member.referralCode}`,
+    summary: `Socio Club Andino "${member.name}" (${member.referralCode}) guardado como ${member.status}`,
+  });
+  persistState(state);
+  return member;
+}
+
+export function toggleClubMemberStatusFromUi(
+  id: string,
+  nextStatus?: ClubMemberStatus,
+): ClubMember | null {
+  const state = getNahueState();
+  const member = state.clubMembers.find((m) => m.id === id);
+  if (!member) return null;
+  const previousSnapshot = createSnapshot(state);
+  member.status =
+    nextStatus ?? (member.status === "activo" ? "pausado" : "activo");
+  recordHistoryEntry(state, {
+    previousSnapshot,
+    actorPhone: "web-admin",
+    actorName: "Panel Web",
+    channel: "web",
+    inputType: "ui",
+    rawCommand: `toggle_member:${id}`,
+    summary: `Socio "${member.name}" (${member.referralCode}) marcado como ${member.status}`,
+  });
+  persistState(state);
+  return member;
+}
+
+export function deleteClubMemberFromUi(id: string): boolean {
+  const state = getNahueState();
+  const target = state.clubMembers.find((m) => m.id === id);
+  if (!target) return false;
+  const previousSnapshot = createSnapshot(state);
+  state.clubMembers = state.clubMembers.filter((m) => m.id !== id);
+  recordHistoryEntry(state, {
+    previousSnapshot,
+    actorPhone: "web-admin",
+    actorName: "Panel Web",
+    channel: "web",
+    inputType: "ui",
+    rawCommand: `delete_member:${id}`,
+    summary: `Socio "${target.name}" (${target.referralCode}) eliminado`,
+  });
+  persistState(state);
+  return true;
+}
+
+export function settleMemberCreditsFromUi(id: string): {
+  ok: boolean;
+  settledAmount: number;
+  member: ClubMember | null;
+} {
+  const state = getNahueState();
+  const member = state.clubMembers.find((m) => m.id === id);
+  if (!member) {
+    return { ok: false, settledAmount: 0, member: null };
+  }
+  const amount = Math.max(0, Math.round(member.affiliateCreditsArs || 0));
+  if (amount <= 0) {
+    return { ok: true, settledAmount: 0, member };
+  }
+  const previousSnapshot = createSnapshot(state);
+  member.affiliateCreditsArs = 0;
+  recordHistoryEntry(state, {
+    previousSnapshot,
+    actorPhone: "web-admin",
+    actorName: "Panel Web",
+    channel: "web",
+    inputType: "ui",
+    rawCommand: `settle_credits:${member.referralCode}:${amount}`,
+    summary: `Comisión de afiliado liquidada a "${member.name}" (${member.referralCode}): $${amount.toLocaleString("es-AR")}`,
+  });
+  persistState(state);
+  return { ok: true, settledAmount: amount, member };
+}
+
+export function findClubMemberByPhoneOrCode(params: {
+  phone?: string | null;
+  code?: string | null;
+}): { member: ClubMember; tier: MembershipTier } | null {
+  const state = getNahueState();
+  if (!state.settings.clubEnabled) return null;
+  const member = matchActiveMember({
+    clubMembers: state.clubMembers,
+    customerPhone: params.phone,
+    promoCode: params.code,
+  });
+  if (!member) return null;
+  const tier = state.membershipTiers.find(
+    (t) => t.id === member.tierId && t.active,
+  );
+  if (!tier) return null;
+  return { member, tier };
+}
+
+function buildNextOrderNumber(state: NahueState): string {
+  const maxNum = state.orders.reduce((max, order) => {
+    const m = order.orderNumber.match(/AND-(\d+)/i);
+    const n = m ? Number(m[1]) : 0;
+    return Number.isFinite(n) && n > max ? n : max;
+  }, 0);
+  return `AND-${String(maxNum + 1).padStart(4, "0")}`;
+}
+
+export function getStoreOrderByIdOrNumber(
+  idOrNumber: string,
+): StoreOrder | null {
+  const state = getNahueState();
+  const clean = idOrNumber.trim().toLowerCase();
+  return (
+    state.orders.find(
+      (o) =>
+        o.id.toLowerCase() === clean ||
+        o.orderNumber.toLowerCase() === clean,
+    ) ?? null
+  );
+}
+
+export function createStoreOrder(input: {
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  shippingAddress?: string;
+  notes?: string;
+  items: CartSelectionInput[];
+  promoCode?: string | null;
+  paymentMethod: "mercadopago" | "transferencia";
+  purchaseMode?: StorePurchaseMode;
+  paymentProvider?: StoreOrder["paymentProvider"];
+  mpPreferenceId?: string | null;
+  mpInitPoint?: string | null;
+}): { ok: boolean; error?: string; order?: StoreOrder } {
+  const state = getNahueState();
+  const quote = calculateStoreQuote({
+    items: input.items,
+    catalog: state.catalog,
+    settings: state.settings,
+    membershipTiers: state.membershipTiers,
+    clubMembers: state.clubMembers,
+    promoCode: input.promoCode,
+    customerPhone: input.customerPhone,
+    paymentMethod: input.paymentMethod,
+    purchaseMode: input.purchaseMode,
+  });
+
+  if (quote.errors.length > 0 || quote.validItems.length === 0) {
+    return {
+      ok: false,
+      error: quote.errors[0] || "Seleccioná al menos un producto con stock.",
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const order: StoreOrder = {
+    id: `ord-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+    orderNumber: buildNextOrderNumber(state),
+    purchaseMode: quote.purchaseMode,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    customerName: input.customerName.trim(),
+    customerPhone: input.customerPhone.trim(),
+    customerEmail: (input.customerEmail ?? "").trim(),
+    shippingAddress: (input.shippingAddress ?? "").trim(),
+    notes: (input.notes ?? "").trim(),
+    items: quote.validItems,
+    paymentMethod: input.paymentMethod,
+    paymentProvider:
+      input.paymentProvider ??
+      (input.paymentMethod === "transferencia"
+        ? "transferencia_directa"
+        : "mercadopago_simulator"),
+    mpPreferenceId: input.mpPreferenceId ?? null,
+    mpPaymentId: null,
+    mpInitPoint: input.mpInitPoint ?? null,
+    subtotalArs: quote.subtotalArs,
+    wholesaleSavingsArs: quote.wholesaleSavingsArs,
+    memberDiscountArs: quote.memberDiscountArs,
+    transferDiscountArs: quote.transferDiscountArs,
+    shippingArs: quote.shippingArs,
+    totalArs: quote.totalArs,
+    appliedCode: quote.appliedCode,
+    memberId: quote.matchedMember?.id ?? null,
+    affiliateMemberId:
+      quote.affiliateCommissionArs > 0 ? quote.matchedMember?.id ?? null : null,
+    affiliateCommissionArs: quote.affiliateCommissionArs,
+    status: "pendiente",
+    stockDeducted: false,
+  };
+
+  state.orders.unshift(order);
+  state.orders = state.orders.slice(0, 120);
+
+  recordCustomerInteraction({
+    phone: order.customerPhone,
+    name: order.customerName,
+    channel: "web",
+    userMessage: `Pedido ${order.orderNumber} (${order.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")})`,
+    replyPreview: `Checkout iniciado por $${order.totalArs.toLocaleString("es-AR")} (${order.paymentMethod})`,
+    intent: "compra",
+    interest: order.items[0]?.name ?? null,
+  });
+
+  persistState(state);
+  return { ok: true, order };
+}
+
+export function markStoreOrderPaid(params: {
+  orderIdOrNumber: string;
+  mpPaymentId?: string | null;
+}): { ok: boolean; order?: StoreOrder; alreadyPaid?: boolean; error?: string } {
+  const state = getNahueState();
+  const order = getStoreOrderByIdOrNumber(params.orderIdOrNumber);
+  if (!order) {
+    return { ok: false, error: "Pedido no encontrado." };
+  }
+
+  if (order.status === "pagado" && order.stockDeducted) {
+    return { ok: true, order, alreadyPaid: true };
+  }
+
+  const previousSnapshot = createSnapshot(state);
+
+  // Descuenta stock del catálogo en vivo si aún no fue descontado
+  if (!order.stockDeducted) {
+    for (const line of order.items) {
+      const product = state.catalog.find((c) => c.id === line.catalogId);
+      if (!product) continue;
+      const currentQty =
+        typeof product.stockQuantity === "number"
+          ? product.stockQuantity
+          : product.available
+            ? Math.max(1, line.quantity)
+            : 0;
+      const nextQty = Math.max(0, currentQty - line.quantity);
+      product.stockQuantity = nextQty;
+      if (nextQty <= 0) {
+        product.available = false;
+      }
+    }
+    order.stockDeducted = true;
+  }
+
+  // Acredita comisión al afiliado del Club Andino si aplicó código
+  if (order.affiliateMemberId && order.affiliateCommissionArs > 0) {
+    const affiliate = state.clubMembers.find(
+      (m) => m.id === order.affiliateMemberId,
+    );
+    if (affiliate) {
+      affiliate.affiliateCreditsArs += order.affiliateCommissionArs;
+      affiliate.totalOrdersReferred += 1;
+      affiliate.totalSalesReferredArs += order.totalArs;
+    }
+  }
+
+  // Actualiza etapa del cliente en CRM a cerrado
+  const crmCustomer = findCustomerProfileByPhone(order.customerPhone);
+  if (crmCustomer) {
+    crmCustomer.purchaseStage = "cerrado";
+  }
+
+  order.status = "pagado";
+  if (params.mpPaymentId) {
+    order.mpPaymentId = params.mpPaymentId;
+  }
+  order.updatedAt = new Date().toISOString();
+
+  recordHistoryEntry(state, {
+    previousSnapshot,
+    actorPhone: order.customerPhone,
+    actorName: order.customerName,
+    channel: "web",
+    inputType: "ui",
+    rawCommand: `order_paid:${order.orderNumber}`,
+    summary: `Pedido ${order.orderNumber} pagado ($${order.totalArs.toLocaleString("es-AR")}) • Stock actualizado`,
+  });
+
+  appendActivityLog({
+    channel: "web",
+    role: "customer",
+    fromPhone: order.customerPhone,
+    userMessage: `Compra ${order.orderNumber} ($${order.totalArs.toLocaleString("es-AR")})`,
+    replyPreview: `Pago confirmado (${order.paymentProvider}) • Stock descontado`,
+    source: "admin_mode",
+    needsHuman: false,
+  });
+
+  persistState(state);
+  return { ok: true, order, alreadyPaid: false };
+}
+
+export function updateStoreOrderStatusFromUi(
+  orderId: string,
+  nextStatus: StoreOrderStatus,
+): StoreOrder | null {
+  if (nextStatus === "pagado") {
+    const res = markStoreOrderPaid({ orderIdOrNumber: orderId });
+    return res.order ?? null;
+  }
+  const state = getNahueState();
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) return null;
+  order.status = nextStatus;
+  order.updatedAt = new Date().toISOString();
+  persistState(state);
+  return order;
 }
