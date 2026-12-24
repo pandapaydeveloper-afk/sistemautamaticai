@@ -113,16 +113,16 @@ export function PanelLogin() {
           >
             ← Ir al simulador de pruebas
           </Link>
-          <div className="flex flex-col items-center gap-2 pt-2">
-            <span className="text-[11px] font-semibold tracking-wide text-[#94ADB7]">
-              Software desarrollado por
+          <div className="flex items-center justify-center gap-2 pt-2 opacity-75">
+            <span className="text-[10px] text-[#7D9AA6]">
+              Desarrollado por
             </span>
             <Image
               src="/panda-developer-logo.png"
               alt="Logo Panda Developer"
-              width={240}
-              height={52}
-              className="h-11 w-auto object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
+              width={120}
+              height={28}
+              className="h-5 w-auto object-contain"
             />
           </div>
         </div>

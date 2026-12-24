@@ -691,77 +691,94 @@ export function AndinoStorefront({
                 </div>
               </section>
 
-              {/* Sección Quiénes somos — Identidad real de @andino.jujuy debajo de los productos */}
-              <section className="mt-8 space-y-5 rounded-3xl border border-white/12 bg-[#133442]/92 p-6 sm:p-8">
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-5">
-                  <div className="max-w-2xl space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F08A60]/40 bg-[#F08A60]/15 px-3 py-1 text-[10px] font-extrabold tracking-widest text-[#F5A07C] uppercase">
-                        Quiénes somos • Regionales del Norte 🇦🇷
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-[10px] font-bold text-sky-200">
-                        ✓ Cuenta verificada {initialSettings.instagramHandle || "@andino.jujuy"}
-                      </span>
+              {/* Sección Quiénes somos — Editable y activable desde /panel */}
+              {initialSettings.aboutUsEnabled && (
+                <section className="mt-8 space-y-5 rounded-3xl border border-white/12 bg-[#133442]/92 p-6 sm:p-8">
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-5">
+                    <div className="max-w-2xl space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {initialSettings.aboutUsBadge && (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F08A60]/40 bg-[#F08A60]/15 px-3 py-1 text-[10px] font-extrabold tracking-widest text-[#F5A07C] uppercase">
+                            {initialSettings.aboutUsBadge}
+                          </span>
+                        )}
+                        {initialSettings.instagramHandle && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-[10px] font-bold text-sky-200">
+                            ✓ Cuenta verificada {initialSettings.instagramHandle}
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="text-xl font-light tracking-wide text-[#FAF4EE] sm:text-2xl">
+                        {initialSettings.aboutUsTitle}
+                      </h2>
+                      <p className="text-xs leading-relaxed text-[#D7E2E6] sm:text-sm">
+                        {initialSettings.aboutUsText}
+                      </p>
                     </div>
-                    <h2 className="text-xl font-light tracking-wide text-[#FAF4EE] sm:text-2xl">
-                      {initialSettings.businessName} Jujuy — Tradición y calidad en cada pieza
-                    </h2>
-                    <p className="text-xs leading-relaxed text-[#D7E2E6] sm:text-sm">
-                      {initialSettings.aboutUsText}
-                    </p>
+
+                    {initialSettings.aboutUsShowInstagram &&
+                      initialSettings.instagramUrl && (
+                        <a
+                          href={initialSettings.instagramUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex shrink-0 items-center gap-2 rounded-2xl border border-pink-400/40 bg-gradient-to-r from-pink-500/20 via-[#F08A60]/20 to-amber-400/20 px-4 py-2.5 text-xs font-bold text-[#FAF4EE] transition hover:border-pink-300/70 hover:brightness-110"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                            className="h-4 w-4 fill-none stroke-current"
+                            strokeWidth="2"
+                          >
+                            <rect
+                              x="2"
+                              y="2"
+                              width="20"
+                              height="20"
+                              rx="5"
+                              ry="5"
+                            />
+                            <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                            <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                          </svg>
+                          <span>
+                            Ver{" "}
+                            {initialSettings.instagramHandle || "@andino.jujuy"}{" "}
+                            ↗
+                          </span>
+                        </a>
+                      )}
                   </div>
 
-                  {initialSettings.instagramUrl && (
-                    <a
-                      href={initialSettings.instagramUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex shrink-0 items-center gap-2 rounded-2xl border border-pink-400/40 bg-gradient-to-r from-pink-500/20 via-[#F08A60]/20 to-amber-400/20 px-4 py-2.5 text-xs font-bold text-[#FAF4EE] transition hover:border-pink-300/70 hover:brightness-110"
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                        className="h-4 w-4 fill-none stroke-current"
-                        strokeWidth="2"
-                      >
-                        <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-                      </svg>
-                      <span>Ver {initialSettings.instagramHandle || "@andino.jujuy"} ↗</span>
-                    </a>
-                  )}
-                </div>
-
-                <div className="grid gap-3.5 md:grid-cols-3">
-                  <div className="rounded-2xl border border-white/10 bg-[#0B1F28]/70 p-4">
-                    <p className="text-[11px] font-extrabold tracking-wider text-[#F5A07C] uppercase">
-                      Materias Primas Oficiales
-                    </p>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#C7D6DC]">
-                      Fieltros y sombreros terminados en <strong className="text-[#FAF4EE]">100% lana de oveja (200 g)</strong> y <strong className="text-[#FAF4EE]">pelo de conejo (180 g)</strong>, elegidos por durabilidad, estructura y terminación artesanal.
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border border-white/10 bg-[#0B1F28]/70 p-4">
-                    <p className="text-[11px] font-extrabold tracking-wider text-cyan-200 uppercase">
-                      Oficio del Sombrerero
-                    </p>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#C7D6DC]">
-                      Proceso tradicional paso a paso (<strong className="text-[#FAF4EE]">01 Vapor · 02 Horma · 03 Film · 04 Presión</strong>) desde Jujuy y Purmamarca, cuidando cada ala y copa.
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border border-white/10 bg-[#0B1F28]/70 p-4">
-                    <p className="text-[11px] font-extrabold tracking-wider text-emerald-200 uppercase">
-                      Desde Argentina al Mundo
-                    </p>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#C7D6DC]">
-                      <strong className="text-[#FAF4EE]">Cientos de clientes</strong> mayoristas y emprendedores nos eligen. Sin mínimos imposibles, con envíos a todo el país y consultas por exportación.
-                    </p>
-                  </div>
-                </div>
-              </section>
+                  {initialSettings.aboutUsShowCards &&
+                    initialSettings.aboutUsCards.length > 0 && (
+                      <div className="grid gap-3.5 md:grid-cols-3">
+                        {initialSettings.aboutUsCards.map((card, idx) => {
+                          const titleColors = [
+                            "text-[#F5A07C]",
+                            "text-cyan-200",
+                            "text-emerald-200",
+                          ];
+                          return (
+                            <div
+                              key={`${idx}-${card.title}`}
+                              className="rounded-2xl border border-white/10 bg-[#0B1F28]/70 p-4"
+                            >
+                              <p
+                                className={`text-[11px] font-extrabold tracking-wider uppercase ${titleColors[idx % titleColors.length]}`}
+                              >
+                                {card.title}
+                              </p>
+                              <p className="mt-1.5 text-xs leading-relaxed text-[#C7D6DC]">
+                                {card.body}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                </section>
+              )}
             </section>
           )}
 
@@ -1275,26 +1292,19 @@ export function AndinoStorefront({
         </div>
       )}
 
-      {/* Pie de marca: Panda Developer + WhatsApp para solicitar proyectos */}
-      <footer className="mt-10 flex flex-col items-center justify-between gap-4 rounded-3xl border border-white/10 bg-[#0B1F28]/95 px-6 py-5 sm:flex-row">
-        <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
+      {/* Pie discreto: Panda Developer + Contacto WhatsApp */}
+      <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-2 pt-5 pb-2 text-[#7D9AA6]">
+        <div className="flex items-center gap-2.5 opacity-80 transition hover:opacity-100">
           <Image
             src="/panda-developer-logo.png"
             alt="Logo Panda Developer"
-            width={280}
-            height={62}
-            className="h-12 w-auto shrink-0 object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.5)] sm:h-14"
+            width={140}
+            height={32}
+            className="h-6 w-auto shrink-0 object-contain"
           />
-          <div className="space-y-0.5 sm:border-l sm:border-white/15 sm:pl-4">
-            <p className="text-xs font-extrabold text-[#FAF4EE]">
-              Plataforma desarrollada por{" "}
-              <span className="text-[#C496FF]">Panda Developer</span>
-            </p>
-            <p className="text-[11px] font-light text-[#A9C0C9]">
-              ¿Querés una tienda online, membresías o asistente IA para tu
-              negocio?
-            </p>
-          </div>
+          <span className="border-l border-white/10 pl-2.5 text-[11px] font-light">
+            Desarrollado por <span className="text-[#A9C0C9]">Panda Developer</span>
+          </span>
         </div>
 
         <a
@@ -1304,12 +1314,12 @@ export function AndinoStorefront({
           target="_blank"
           rel="noreferrer"
           aria-label="Contacto por WhatsApp con Panda Developer"
-          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] font-medium text-[#8FA8B3] transition hover:border-emerald-400/35 hover:text-emerald-200"
         >
           <svg
             viewBox="0 0 24 24"
             aria-hidden="true"
-            className="h-4 w-4 fill-current text-emerald-300"
+            className="h-3.5 w-3.5 fill-current text-emerald-400/80"
           >
             <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.78 14.12c-.24.68-1.4 1.3-1.95 1.38-.52.08-1.18.11-1.9-.12-.44-.14-1-.33-1.72-.64-3.02-1.3-4.99-4.35-5.14-4.55-.15-.2-1.23-1.64-1.23-3.13 0-1.49.78-2.22 1.06-2.52.28-.3.6-.38.8-.38h.58c.18 0 .44-.07.69.53.26.62.87 2.13.95 2.29.08.16.13.35.03.55-.1.2-.15.33-.3.5-.15.17-.32.39-.45.52-.15.15-.31.31-.13.62.18.3.8 1.32 1.72 2.14 1.18 1.05 2.18 1.38 2.48 1.53.3.15.48.13.66-.08.18-.2.75-.88.95-1.18.2-.3.4-.25.68-.15.28.1 1.76.83 2.06.98.3.15.5.22.58.35.08.13.08.73-.16 1.41z" />
           </svg>

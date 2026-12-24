@@ -147,6 +147,11 @@ export interface StoreOrder {
   stockDeducted: boolean;
 }
 
+export interface AboutUsCard {
+  title: string;
+  body: string;
+}
+
 export interface NahueSettings {
   botEnabled: boolean;
   aiProvider: AiProvider;
@@ -177,7 +182,13 @@ export interface NahueSettings {
   clubEnabled: boolean;
   clubDropTitle: string;
   clubEarlyAccessHours: number;
+  aboutUsEnabled: boolean;
+  aboutUsBadge: string;
+  aboutUsTitle: string;
   aboutUsText: string;
+  aboutUsShowInstagram: boolean;
+  aboutUsShowCards: boolean;
+  aboutUsCards: AboutUsCard[];
   instagramHandle: string;
   instagramUrl: string;
 }
@@ -408,8 +419,27 @@ const initialState: NahueState = {
     clubEnabled: true,
     clubDropTitle: "Colección Cordillera — Drop Limitado",
     clubEarlyAccessHours: 48,
+    aboutUsEnabled: true,
+    aboutUsBadge: "Quiénes somos • Regionales del Norte 🇦🇷",
+    aboutUsTitle: "Andino Jujuy — Tradición y calidad en cada pieza",
     aboutUsText:
       "Somos ANDINO JUJUY — tradición y calidad en cada pieza desde el norte argentino para todo el país y el mundo. Elaboramos sombreros artesanales hechos a mano y somos proveedores de fieltros y campanas para sombrerería en 100% lana de oveja (200 g) y pelo de conejo (180 g). Cada pieza atraviesa nuestro oficio paso a paso de vapor, horma, film y presión, acompañando tanto a compradores unitarios como a cientos de clientes, talleres, locales y revendedores mayoristas.",
+    aboutUsShowInstagram: true,
+    aboutUsShowCards: true,
+    aboutUsCards: [
+      {
+        title: "Materias Primas Oficiales",
+        body: "Fieltros y sombreros terminados en 100% lana de oveja (200 g) y pelo de conejo (180 g), elegidos por durabilidad, estructura y terminación artesanal.",
+      },
+      {
+        title: "Oficio del Sombrerero",
+        body: "Proceso tradicional paso a paso (01 Vapor · 02 Horma · 03 Film · 04 Presión) desde Jujuy y Purmamarca, cuidando cada ala y copa.",
+      },
+      {
+        title: "Desde Argentina al Mundo",
+        body: "Cientos de clientes mayoristas y emprendedores nos eligen. Sin mínimos imposibles, con envíos a todo el país y consultas por exportación.",
+      },
+    ],
     instagramHandle: "@andino.jujuy",
     instagramUrl: "https://www.instagram.com/andino.jujuy",
   },
@@ -702,6 +732,32 @@ function hydrateState(raw: Partial<NahueState>): NahueState {
         Number.isFinite(raw.settings.clubEarlyAccessHours)
           ? raw.settings.clubEarlyAccessHours
           : base.settings.clubEarlyAccessHours,
+      aboutUsEnabled:
+        typeof raw.settings?.aboutUsEnabled === "boolean"
+          ? raw.settings.aboutUsEnabled
+          : base.settings.aboutUsEnabled,
+      aboutUsBadge:
+        typeof raw.settings?.aboutUsBadge === "string"
+          ? raw.settings.aboutUsBadge
+          : base.settings.aboutUsBadge,
+      aboutUsTitle:
+        typeof raw.settings?.aboutUsTitle === "string" &&
+        raw.settings.aboutUsTitle.trim().length > 0
+          ? raw.settings.aboutUsTitle
+          : base.settings.aboutUsTitle,
+      aboutUsShowInstagram:
+        typeof raw.settings?.aboutUsShowInstagram === "boolean"
+          ? raw.settings.aboutUsShowInstagram
+          : base.settings.aboutUsShowInstagram,
+      aboutUsShowCards:
+        typeof raw.settings?.aboutUsShowCards === "boolean"
+          ? raw.settings.aboutUsShowCards
+          : base.settings.aboutUsShowCards,
+      aboutUsCards:
+        Array.isArray(raw.settings?.aboutUsCards) &&
+        raw.settings.aboutUsCards.length > 0
+          ? raw.settings.aboutUsCards
+          : base.settings.aboutUsCards,
       adminPhones: Array.isArray(raw.settings?.adminPhones)
         ? raw.settings.adminPhones
         : base.settings.adminPhones,

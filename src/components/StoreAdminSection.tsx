@@ -270,7 +270,13 @@ export function StoreAdminSection({
             transferHolder: settings.transferHolder,
             shippingFlatFee: settings.shippingFlatFee,
             freeShippingThreshold: settings.freeShippingThreshold,
+            aboutUsEnabled: settings.aboutUsEnabled,
+            aboutUsBadge: settings.aboutUsBadge,
+            aboutUsTitle: settings.aboutUsTitle,
             aboutUsText: settings.aboutUsText,
+            aboutUsShowInstagram: settings.aboutUsShowInstagram,
+            aboutUsShowCards: settings.aboutUsShowCards,
+            aboutUsCards: settings.aboutUsCards,
             instagramHandle: settings.instagramHandle,
             instagramUrl: settings.instagramUrl,
           },
@@ -775,12 +781,59 @@ export function StoreAdminSection({
             </label>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-white/10 bg-[#0B1F28]/65 p-3.5">
-            <p className="text-[11px] font-extrabold text-[#F5A07C] uppercase">
-              Identidad &amp; Quiénes somos (Tienda + Bot IA)
-            </p>
+          <div className="space-y-3 rounded-2xl border border-[#F08A60]/30 bg-[#0B1F28]/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-extrabold text-[#F5A07C] uppercase">
+                Sección &ldquo;Quiénes somos&rdquo; en /tienda (qué aparece)
+              </p>
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-[#FAF4EE]">
+                <input
+                  type="checkbox"
+                  checked={settings.aboutUsEnabled}
+                  onChange={(e) =>
+                    onSettingsChange({
+                      ...settings,
+                      aboutUsEnabled: e.target.checked,
+                    })
+                  }
+                />
+                <span>Mostrar en tienda</span>
+              </label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-xs text-[#C7D6DC]">
+                <span>Etiqueta superior (Badge)</span>
+                <input
+                  type="text"
+                  value={settings.aboutUsBadge}
+                  onChange={(e) =>
+                    onSettingsChange({
+                      ...settings,
+                      aboutUsBadge: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#07151C] px-3 py-2 text-xs text-[#FAF4EE]"
+                />
+              </label>
+              <label className="space-y-1 text-xs text-[#C7D6DC]">
+                <span>Título principal</span>
+                <input
+                  type="text"
+                  value={settings.aboutUsTitle}
+                  onChange={(e) =>
+                    onSettingsChange({
+                      ...settings,
+                      aboutUsTitle: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#07151C] px-3 py-2 text-xs text-[#FAF4EE]"
+                />
+              </label>
+            </div>
+
             <label className="block space-y-1 text-xs text-[#C7D6DC]">
-              <span>Texto Quiénes somos en /tienda</span>
+              <span>Texto principal de Quiénes somos</span>
               <textarea
                 rows={3}
                 value={settings.aboutUsText}
@@ -793,6 +846,7 @@ export function StoreAdminSection({
                 className="w-full rounded-xl border border-white/15 bg-[#07151C] px-3 py-2 text-xs text-[#FAF4EE]"
               />
             </label>
+
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1 text-xs text-[#C7D6DC]">
                 <span>Usuario Instagram</span>
@@ -823,6 +877,71 @@ export function StoreAdminSection({
                 />
               </label>
             </div>
+
+            <div className="flex flex-wrap gap-4 pt-1">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#C7D6DC]">
+                <input
+                  type="checkbox"
+                  checked={settings.aboutUsShowInstagram}
+                  onChange={(e) =>
+                    onSettingsChange({
+                      ...settings,
+                      aboutUsShowInstagram: e.target.checked,
+                    })
+                  }
+                />
+                <span>Mostrar botón de Instagram</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#C7D6DC]">
+                <input
+                  type="checkbox"
+                  checked={settings.aboutUsShowCards}
+                  onChange={(e) =>
+                    onSettingsChange({
+                      ...settings,
+                      aboutUsShowCards: e.target.checked,
+                    })
+                  }
+                />
+                <span>Mostrar los 3 bloques informativos</span>
+              </label>
+            </div>
+
+            {settings.aboutUsShowCards && (
+              <div className="space-y-2.5 pt-1">
+                {settings.aboutUsCards.map((card, idx) => (
+                  <div
+                    key={idx}
+                    className="grid gap-2 rounded-xl border border-white/10 bg-[#07151C]/80 p-2.5 sm:grid-cols-12"
+                  >
+                    <input
+                      type="text"
+                      value={card.title}
+                      onChange={(e) => {
+                        const next = settings.aboutUsCards.map((c, i) =>
+                          i === idx ? { ...c, title: e.target.value } : c,
+                        );
+                        onSettingsChange({ ...settings, aboutUsCards: next });
+                      }}
+                      placeholder={`Título bloque ${idx + 1}`}
+                      className="rounded-lg border border-white/15 bg-[#0B1F28] px-2.5 py-1.5 text-xs font-bold text-[#FAF4EE] sm:col-span-4"
+                    />
+                    <input
+                      type="text"
+                      value={card.body}
+                      onChange={(e) => {
+                        const next = settings.aboutUsCards.map((c, i) =>
+                          i === idx ? { ...c, body: e.target.value } : c,
+                        );
+                        onSettingsChange({ ...settings, aboutUsCards: next });
+                      }}
+                      placeholder={`Texto bloque ${idx + 1}`}
+                      className="rounded-lg border border-white/15 bg-[#0B1F28] px-2.5 py-1.5 text-xs text-[#C7D6DC] sm:col-span-8"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <button

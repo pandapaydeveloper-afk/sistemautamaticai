@@ -1729,6 +1729,19 @@ export function NahuelPanel({
             </label>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#0B1F28]/65 px-3.5 py-2.5 text-xs">
+            <span className="text-[#C7D6DC]">
+              ¿Querés editar qué aparece en <strong className="text-[#FAF4EE]">&ldquo;Quiénes somos&rdquo;</strong> de la tienda?
+            </span>
+            <button
+              type="button"
+              onClick={() => setSection("store")}
+              className="cursor-pointer font-bold text-[#F5A07C] hover:underline"
+            >
+              Editar en Tienda →
+            </button>
+          </div>
+
           <label className="block space-y-1 text-xs text-[#C7D6DC]">
             <span>Números autorizados en Modo Administrador (separados por coma)</span>
             <input
@@ -2230,26 +2243,19 @@ export function NahuelPanel({
       )}
       </div>
 
-      {/* Pie de página: Atribución grande y limpia sin fondo de Panda Developer */}
-      <footer className="flex flex-col items-center justify-between gap-4 rounded-3xl border border-white/10 bg-[#0B1F28]/90 px-6 py-5 sm:flex-row">
-        <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
+      {/* Pie discreto: Panda Developer */}
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-2 pt-4 pb-2 text-[#7D9AA6]">
+        <div className="flex items-center gap-2.5 opacity-80 transition hover:opacity-100">
           <Image
             src="/panda-developer-logo.png"
             alt="Logo Panda Developer"
-            width={320}
-            height={70}
-            className="h-14 w-auto shrink-0 object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.5)] sm:h-16"
+            width={140}
+            height={32}
+            className="h-6 w-auto shrink-0 object-contain"
           />
-          <div className="space-y-0.5 sm:border-l sm:border-white/15 sm:pl-4">
-            <p className="text-xs font-extrabold text-[#FAF4EE]">
-              Software desarrollado por{" "}
-              <span className="text-[#C496FF]">Panda Developer</span>
-            </p>
-            <p className="text-[11px] text-[#94ADB7]">
-              Ecosistema de Asistente IA &amp; Automatización de Ventas para{" "}
-              {settings.businessName}
-            </p>
-          </div>
+          <span className="border-l border-white/10 pl-2.5 text-[11px] font-light">
+            Desarrollado por <span className="text-[#A9C0C9]">Panda Developer</span>
+          </span>
         </div>
 
         <a
@@ -2259,12 +2265,12 @@ export function NahuelPanel({
           target="_blank"
           rel="noreferrer"
           aria-label="Contacto por WhatsApp con Panda Developer"
-          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] font-medium text-[#8FA8B3] transition hover:border-emerald-400/35 hover:text-emerald-200"
         >
           <svg
             viewBox="0 0 24 24"
             aria-hidden="true"
-            className="h-4 w-4 fill-current text-emerald-300"
+            className="h-3.5 w-3.5 fill-current text-emerald-400/80"
           >
             <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.78 14.12c-.24.68-1.4 1.3-1.95 1.38-.52.08-1.18.11-1.9-.12-.44-.14-1-.33-1.72-.64-3.02-1.3-4.99-4.35-5.14-4.55-.15-.2-1.23-1.64-1.23-3.13 0-1.49.78-2.22 1.06-2.52.28-.3.6-.38.8-.38h.58c.18 0 .44-.07.69.53.26.62.87 2.13.95 2.29.08.16.13.35.03.55-.1.2-.15.33-.3.5-.15.17-.32.39-.45.52-.15.15-.31.31-.13.62.18.3.8 1.32 1.72 2.14 1.18 1.05 2.18 1.38 2.48 1.53.3.15.48.13.66-.08.18-.2.75-.88.95-1.18.2-.3.4-.25.68-.15.28.1 1.76.83 2.06.98.3.15.5.22.58.35.08.13.08.73-.16 1.41z" />
           </svg>
