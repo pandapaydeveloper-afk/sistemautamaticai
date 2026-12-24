@@ -409,7 +409,7 @@ const initialState: NahueState = {
     clubDropTitle: "Colección Cordillera — Drop Limitado",
     clubEarlyAccessHours: 48,
     aboutUsText:
-      "Somos ANDINO JUJUY — tradición y calidad en cada pieza desde el norte argentino para todo el país y el mundo. Elaboramos sombreros artesanales hechos a mano y somos proveedores de fieltros y campanas para sombrerería en 100% lana de oveja (200 g) y pelo de conejo (180 g). Cada pieza atraviesa nuestro oficio paso a paso de vapor, horma, film y presión, acompañando tanto a compradores unitarios como a más de 60 talleres, locales y revendedores mayoristas.",
+      "Somos ANDINO JUJUY — tradición y calidad en cada pieza desde el norte argentino para todo el país y el mundo. Elaboramos sombreros artesanales hechos a mano y somos proveedores de fieltros y campanas para sombrerería en 100% lana de oveja (200 g) y pelo de conejo (180 g). Cada pieza atraviesa nuestro oficio paso a paso de vapor, horma, film y presión, acompañando tanto a compradores unitarios como a cientos de clientes, talleres, locales y revendedores mayoristas.",
     instagramHandle: "@andino.jujuy",
     instagramUrl: "https://www.instagram.com/andino.jujuy",
   },
