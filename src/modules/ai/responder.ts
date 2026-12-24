@@ -603,6 +603,7 @@ ${storeContext}
 ${clubContext}
 ${effectiveName ? `Nombre del cliente: ${effectiveName}. Llamalo por su nombre de forma natural.` : shouldAskName ? "Todavía no sabés el nombre del cliente: respondé su consulta con claridad y al final preguntale brevemente cómo se llama ('¿Cómo te llamás así te atiendo mejor?') para dejarlo registrado." : ""}
 ${alreadyGreeted ? "Ya saludaste al iniciar: NO repitas 'Hola' ni 'Soy Nahue'; andá directo a responder." : "Saludá amablemente solo en esta primera respuesta."}
+Respondé siempre en UN ÚNICO mensaje completo, claro y conciso; nunca mandes mensajes divididos ni múltiples seguidos hasta que la otra persona vuelva a responder.
 Respondé únicamente con precios, productos y disponibilidad reales del catálogo oficial; nunca inventes montos.
 Si no podés resolver algo o piden atención personal, derivá a: ${params.settings.escalationContact}.
 

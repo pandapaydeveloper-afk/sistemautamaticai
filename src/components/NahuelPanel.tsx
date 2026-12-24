@@ -22,6 +22,7 @@ import type {
   MembershipTier,
   NahueSettings,
   OpenAiBillingState,
+  PendingAdminVerification,
   StoreOrder,
 } from "@/modules/ai/store";
 
@@ -42,6 +43,7 @@ export function NahuelPanel({
   initialMembers,
   initialOrders,
   initialPausedPhones,
+  initialPendingAdminVerification = null,
   initialHistory,
   initialLogs,
   openaiConfigured,
@@ -60,6 +62,7 @@ export function NahuelPanel({
   initialMembers: ClubMember[];
   initialOrders: StoreOrder[];
   initialPausedPhones: string[];
+  initialPendingAdminVerification?: PendingAdminVerification | null;
   initialHistory: HistorySummaryItem[];
   initialLogs: ActivityLogEntry[];
   openaiConfigured: boolean;
@@ -94,6 +97,12 @@ export function NahuelPanel({
   const [orders, setOrders] = useState<StoreOrder[]>(initialOrders);
   const [pausedPhones, setPausedPhones] =
     useState<string[]>(initialPausedPhones);
+  const [pendingAdminVerification, setPendingAdminVerification] =
+    useState<PendingAdminVerification | null>(
+      initialPendingAdminVerification,
+    );
+  const [newAdminPhoneInput, setNewAdminPhoneInput] = useState("");
+  const [requestingAdminPhone, setRequestingAdminPhone] = useState(false);
   const [history, setHistory] = useState<HistorySummaryItem[]>(initialHistory);
   const [logs, setLogs] = useState<ActivityLogEntry[]>(initialLogs);
 
@@ -239,6 +248,15 @@ export function NahuelPanel({
     };
   }, [waQrBase64, waPairingCode, waState]);
 
+  // Refresca el estado automáticamente mientras espera confirmación de WhatsApp de Nahuel
+  useEffect(() => {
+    if (!pendingAdminVerification) return;
+    const timer = window.setInterval(() => {
+      void refreshState();
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [pendingAdminVerification]);
+
   const remainingUsd = Math.max(0, billing.budgetUsd - billing.spentUsd);
   const budgetPct =
     billing.budgetUsd > 0
@@ -269,6 +287,7 @@ export function NahuelPanel({
       clubMembers?: ClubMember[];
       orders?: StoreOrder[];
       pausedPhones: string[];
+      pendingAdminVerification?: PendingAdminVerification | null;
       history: HistorySummaryItem[];
       logs?: ActivityLogEntry[];
     };
@@ -283,6 +302,7 @@ export function NahuelPanel({
     if (data.clubMembers) setMembers(data.clubMembers);
     if (data.orders) setOrders(data.orders);
     setPausedPhones(data.pausedPhones);
+    setPendingAdminVerification(data.pendingAdminVerification ?? null);
     setHistory(data.history);
     if (data.logs) setLogs(data.logs);
   }
@@ -562,6 +582,100 @@ export function NahuelPanel({
         : `Bot reactivado para ${clean}.`,
     });
     void refreshState();
+  }
+
+  async function handleRequestAdminPhoneChange(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = newAdminPhoneInput.trim();
+    if (!clean || requestingAdminPhone) return;
+    setRequestingAdminPhone(true);
+    setBanner(null);
+    try {
+      const res = await fetch("/api/knowledge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "request_admin_phone_change",
+          phone: clean,
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        pendingAdminVerification?: PendingAdminVerification | null;
+        deliveryOk?: boolean;
+        deliveryDetail?: string | null;
+      };
+      if (!res.ok) {
+        setBanner({
+          tone: "warn",
+          text:
+            data.error ||
+            "No se pudo solicitar el cambio de número administrador.",
+        });
+        return;
+      }
+      setNewAdminPhoneInput("");
+      setPendingAdminVerification(data.pendingAdminVerification ?? null);
+      setBanner({
+        tone: data.deliveryOk ? "ok" : "warn",
+        text: data.deliveryOk
+          ? `Enviamos el mensaje de confirmación por WhatsApp a ${data.pendingAdminVerification?.phone}. Apenas responda CONFIRMAR tendrá poderes de administrador.`
+          : `Cambio pendiente para ${data.pendingAdminVerification?.phone}, pero no se pudo enviar por WhatsApp (${data.deliveryDetail || "verificá la conexión QR"}).`,
+      });
+      await refreshState();
+    } finally {
+      setRequestingAdminPhone(false);
+    }
+  }
+
+  async function handleResendAdminVerification() {
+    if (requestingAdminPhone) return;
+    setRequestingAdminPhone(true);
+    setBanner(null);
+    try {
+      const res = await fetch("/api/knowledge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "resend_admin_phone_verification" }),
+      });
+      const data = (await res.json()) as {
+        pendingAdminVerification?: PendingAdminVerification | null;
+        deliveryOk?: boolean;
+        deliveryDetail?: string | null;
+        error?: string;
+      };
+      if (!res.ok) {
+        setBanner({
+          tone: "warn",
+          text:
+            data.error || "No se pudo reenviar el mensaje de confirmación.",
+        });
+        return;
+      }
+      setPendingAdminVerification(data.pendingAdminVerification ?? null);
+      setBanner({
+        tone: data.deliveryOk ? "ok" : "warn",
+        text: data.deliveryOk
+          ? `Reenviamos el mensaje de confirmación a ${data.pendingAdminVerification?.phone}.`
+          : `No se pudo entregar el WhatsApp (${data.deliveryDetail || "revisá la conexión QR"}).`,
+      });
+    } finally {
+      setRequestingAdminPhone(false);
+    }
+  }
+
+  async function handleCancelAdminPhoneChange() {
+    await fetch("/api/knowledge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "cancel_admin_phone_change" }),
+    });
+    setPendingAdminVerification(null);
+    setBanner({
+      tone: "ok",
+      text: "Se canceló la solicitud pendiente de cambio de administrador.",
+    });
+    await refreshState();
   }
 
   function resetProductForm() {
@@ -1310,6 +1424,88 @@ export function NahuelPanel({
             )}
           </section>
 
+          {/* Tarjeta para cambiar número de Nahuel con confirmación por WhatsApp */}
+          <section className="space-y-3 rounded-3xl border border-[#F08A60]/30 bg-[#133442]/88 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#FAF4EE]">
+                  Número de {settings.adminName} (Administrador con poderes por WhatsApp)
+                </h3>
+                <p className="text-xs text-[#A9C0C9]">
+                  Cambiá el número autorizado y enviamos un WhatsApp para confirmar que es{" "}
+                  <strong className="text-[#FAF4EE]">{settings.adminName}</strong> y habilitarle subir ítems al catálogo y darle órdenes al bot.
+                </p>
+              </div>
+              <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-200">
+                Activo: {settings.adminPhones[0] ?? "Sin definir"}
+              </span>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleRequestAdminPhoneChange(e)}
+              className="flex flex-wrap gap-2"
+            >
+              <input
+                type="text"
+                value={newAdminPhoneInput}
+                onChange={(e) => setNewAdminPhoneInput(e.target.value)}
+                placeholder="Nuevo WhatsApp de Nahuel (ej: +5493881234567)"
+                className="min-w-[230px] flex-1 rounded-xl border border-white/15 bg-[#0B1F28]/85 px-3 py-2 font-mono text-xs text-[#FAF4EE] focus:border-[#F08A60] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={requestingAdminPhone || !newAdminPhoneInput.trim()}
+                className="cursor-pointer rounded-xl bg-[#F08A60] px-4 py-2 text-xs font-extrabold text-[#0B1F28] transition hover:bg-[#F5A07C] disabled:opacity-50"
+              >
+                {requestingAdminPhone
+                  ? "Enviando confirmación..."
+                  : "Cambiar y enviar confirmación"}
+              </button>
+            </form>
+
+            {pendingAdminVerification && (
+              <div className="space-y-2 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-extrabold text-amber-100">
+                    ⏳ Esperando confirmación de{" "}
+                    <span className="font-mono">
+                      {pendingAdminVerification.phone}
+                    </span>
+                  </span>
+                  <span className="rounded-full border border-amber-300/40 bg-[#0B1F28]/80 px-2.5 py-0.5 font-mono text-[11px] font-bold text-amber-200">
+                    Código: {pendingAdminVerification.code}
+                  </span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-amber-100/90">
+                  Cuando esa persona responda <strong>CONFIRMAR</strong> o el código{" "}
+                  <strong>{pendingAdminVerification.code}</strong> desde ese WhatsApp, quedará activado automáticamente con poderes de Administrador para subir ítems y darle órdenes al asistente.
+                </p>
+                {pendingAdminVerification.deliveryOk === false && (
+                  <p className="rounded-lg border border-rose-400/35 bg-rose-500/15 px-2.5 py-1.5 text-[11px] text-rose-100">
+                    No pudimos entregar el WhatsApp automático ({pendingAdminVerification.deliveryDetail || "verificá la conexión QR"}). Conectá WhatsApp arriba y tocá Reenviar.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={requestingAdminPhone}
+                    onClick={() => void handleResendAdminVerification()}
+                    className="cursor-pointer rounded-lg border border-amber-300/40 bg-amber-400/15 px-3 py-1.5 text-[11px] font-bold text-amber-100 hover:bg-amber-400/25 disabled:opacity-50"
+                  >
+                    Reenviar WhatsApp de confirmación
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCancelAdminPhoneChange()}
+                    className="cursor-pointer rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-[#C7D6DC] hover:bg-white/10"
+                  >
+                    Cancelar solicitud
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
           <section className="space-y-3 rounded-3xl border border-white/10 bg-[#133442]/85 p-5">
             <div>
               <h3 className="text-sm font-bold text-[#FAF4EE]">
@@ -1523,6 +1719,16 @@ export function NahuelPanel({
               onChange={(e) => setAdminPhonesInput(e.target.value)}
               className="w-full rounded-xl border border-white/15 bg-[#0B1F28]/85 px-3 py-2 font-mono text-xs text-[#FAF4EE] focus:border-[#F08A60] focus:outline-none"
             />
+            <span className="block text-[11px] text-[#94ADB7]">
+              ¿Querés cambiar el número de {settings.adminName} enviándole un WhatsApp de confirmación?{" "}
+              <button
+                type="button"
+                onClick={() => setSection("control")}
+                className="cursor-pointer font-bold text-[#F5A07C] hover:underline"
+              >
+                Ir a Resumen y QR →
+              </button>
+            </span>
           </label>
 
           <label className="block space-y-1 text-xs text-[#C7D6DC]">

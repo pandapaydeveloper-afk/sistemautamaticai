@@ -3,12 +3,16 @@ import {
   addFaqItem,
   adjustCatalogStockFromUi,
   applyAdminOperations,
+  buildAdminVerificationWhatsAppText,
+  cancelPendingAdminPhoneVerification,
   deleteCatalogItemFromUi,
   deleteClubMemberFromUi,
   deleteFaqItem,
   deleteMembershipTierFromUi,
   flushNahueStateToCloud,
+  getNahueState,
   getRecoverableCustomers,
+  requestAdminPhoneChangeVerification,
   revertChangeById,
   seedDemoCatalogFromUi,
   setBotEnabledFromUi,
@@ -21,6 +25,7 @@ import {
   updateCustomerFromUi,
   updateNahueSettings,
   updateOpenAiBudgetFromUi,
+  updatePendingAdminDeliveryStatus,
   updateStoreOrderStatusFromUi,
   upsertCatalogItemFromUi,
   upsertClubMemberFromUi,
@@ -30,6 +35,7 @@ import {
   type NahueSettings,
   type StoreOrderStatus,
 } from "@/modules/ai/store";
+import { sendOutboundWhatsAppText } from "@/modules/ai/whatsappSender";
 import { getPanelSession } from "@/modules/auth/panelAuth";
 
 export async function GET() {
@@ -47,6 +53,7 @@ export async function GET() {
     orders: state.orders,
     pausedPhones: state.pausedPhones,
     pendingActions: Object.values(state.pendingActions),
+    pendingAdminVerification: state.pendingAdminVerification,
     history: state.history.map((h) => ({
       id: h.id,
       code: h.code,
@@ -99,6 +106,9 @@ export async function POST(request: NextRequest) {
       | "update_order_status"
       | "update_customer"
       | "toggle_pause_phone"
+      | "request_admin_phone_change"
+      | "resend_admin_phone_verification"
+      | "cancel_admin_phone_change"
       | "revert_change";
     tier?: {
       id?: string;
@@ -193,6 +203,82 @@ export async function POST(request: NextRequest) {
     const updated = updateNahueSettings(body.settings);
     await flushNahueStateToCloud();
     return NextResponse.json({ settings: updated });
+  }
+
+  if (body.action === "request_admin_phone_change") {
+    const rawPhone = (body.phone ?? "").trim();
+    if (rawPhone.replace(/\D/g, "").length < 8) {
+      return NextResponse.json(
+        { error: "Ingresá un número de WhatsApp válido (con código de país y área, ej: +549388...)." },
+        { status: 400 },
+      );
+    }
+    const state = getNahueState();
+    const pending = requestAdminPhoneChangeVerification({
+      newPhone: rawPhone,
+      requestedBy: session.username || state.settings.adminName,
+    });
+    const textMsg = buildAdminVerificationWhatsAppText({
+      adminName: state.settings.adminName,
+      businessName: state.settings.businessName,
+      code: pending.code,
+    });
+    const sent = await sendOutboundWhatsAppText({
+      to: pending.phone,
+      body: textMsg,
+    });
+    updatePendingAdminDeliveryStatus({
+      deliveryChannel: sent.channel,
+      deliveryOk: sent.ok,
+      deliveryDetail: sent.detail ?? null,
+      sentMessageId: sent.sentMessageId ?? null,
+    });
+    await flushNahueStateToCloud();
+    return NextResponse.json({
+      pendingAdminVerification: getNahueState().pendingAdminVerification,
+      deliveryOk: sent.ok,
+      deliveryChannel: sent.channel,
+      deliveryDetail: sent.detail ?? null,
+    });
+  }
+
+  if (body.action === "resend_admin_phone_verification") {
+    const state = getNahueState();
+    const pending = state.pendingAdminVerification;
+    if (!pending) {
+      return NextResponse.json(
+        { error: "No hay una verificación pendiente para reenviar." },
+        { status: 400 },
+      );
+    }
+    const textMsg = buildAdminVerificationWhatsAppText({
+      adminName: state.settings.adminName,
+      businessName: state.settings.businessName,
+      code: pending.code,
+    });
+    const sent = await sendOutboundWhatsAppText({
+      to: pending.phone,
+      body: textMsg,
+    });
+    updatePendingAdminDeliveryStatus({
+      deliveryChannel: sent.channel,
+      deliveryOk: sent.ok,
+      deliveryDetail: sent.detail ?? null,
+      sentMessageId: sent.sentMessageId ?? null,
+    });
+    await flushNahueStateToCloud();
+    return NextResponse.json({
+      pendingAdminVerification: getNahueState().pendingAdminVerification,
+      deliveryOk: sent.ok,
+      deliveryChannel: sent.channel,
+      deliveryDetail: sent.detail ?? null,
+    });
+  }
+
+  if (body.action === "cancel_admin_phone_change") {
+    cancelPendingAdminPhoneVerification();
+    await flushNahueStateToCloud();
+    return NextResponse.json({ pendingAdminVerification: null });
   }
 
   if (body.action === "upsert_catalog" && body.catalogItem) {

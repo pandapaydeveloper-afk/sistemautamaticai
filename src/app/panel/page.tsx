@@ -52,6 +52,7 @@ export default async function PanelPage() {
         initialMembers={state.clubMembers}
         initialOrders={state.orders}
         initialPausedPhones={state.pausedPhones}
+        initialPendingAdminVerification={state.pendingAdminVerification}
         initialHistory={initialHistory}
         initialLogs={state.logs}
         openaiConfigured={providers.openai}

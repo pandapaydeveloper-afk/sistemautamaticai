@@ -292,9 +292,27 @@ export interface OpenAiBillingState {
   lastUsageAt: string | null;
 }
 
+export interface PendingAdminVerification {
+  phone: string;
+  code: string;
+  requestedAt: string;
+  requestedBy: string;
+  deliveryChannel?: "evolution" | "whatsapp_cloud" | "none";
+  deliveryOk?: boolean;
+  deliveryDetail?: string | null;
+}
+
 export interface CustomerThread {
   updatedAt: string;
   turns: Array<{ role: "user" | "assistant"; content: string }>;
+  awaitingCounterpartyReply?: boolean;
+  replyInFlightUntil?: string | null;
+  replyLockToken?: string | null;
+  lastInboundMessageId?: string | null;
+  lastInboundAtMs?: number | null;
+  lastInboundFingerprint?: string | null;
+  lastAssistantSentAtMs?: number | null;
+  lastOutboundMessageId?: string | null;
 }
 
 export interface NahueState {
@@ -308,6 +326,7 @@ export interface NahueState {
   orders: StoreOrder[];
   pausedPhones: string[];
   pendingActions: Record<string, PendingAdminAction>;
+  pendingAdminVerification: PendingAdminVerification | null;
   customerThreads: Record<string, CustomerThread>;
   processedMessageIds: string[];
   history: ChangeHistoryEntry[];
@@ -480,6 +499,7 @@ const initialState: NahueState = {
   orders: [],
   pausedPhones: [],
   pendingActions: {},
+  pendingAdminVerification: null,
   customerThreads: {},
   processedMessageIds: [],
   history: [],
@@ -654,6 +674,12 @@ function hydrateState(raw: Partial<NahueState>): NahueState {
       raw.pendingActions && typeof raw.pendingActions === "object"
         ? raw.pendingActions
         : {},
+    pendingAdminVerification:
+      raw.pendingAdminVerification &&
+      typeof raw.pendingAdminVerification === "object" &&
+      typeof raw.pendingAdminVerification.phone === "string"
+        ? raw.pendingAdminVerification
+        : null,
     customerThreads:
       raw.customerThreads && typeof raw.customerThreads === "object"
         ? raw.customerThreads
@@ -764,6 +790,72 @@ export async function flushNahueStateToCloud(): Promise<boolean> {
   }
 }
 
+async function acquireRedisNxLock(
+  lockSuffix: string,
+  value: string,
+  ttlSeconds: number,
+): Promise<boolean> {
+  const cfg = getRedisRestConfig();
+  if (!cfg) return true;
+  try {
+    const res = await fetch(cfg.url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        "SET",
+        `${cfg.key}:${lockSuffix}`,
+        value,
+        "NX",
+        "EX",
+        String(Math.max(1, Math.round(ttlSeconds))),
+      ]),
+      cache: "no-store",
+    });
+    if (!res.ok) return true;
+    const data = (await res.json()) as { result?: string | null };
+    return data.result === "OK";
+  } catch {
+    return true;
+  }
+}
+
+async function releaseRedisLockIfOwned(
+  lockSuffix: string,
+  token: string,
+): Promise<void> {
+  const cfg = getRedisRestConfig();
+  if (!cfg || !token) return;
+  try {
+    const fullKey = `${cfg.key}:${lockSuffix}`;
+    const checkRes = await fetch(
+      `${cfg.url}/get/${encodeURIComponent(fullKey)}`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${cfg.token}` },
+        cache: "no-store",
+      },
+    );
+    if (!checkRes.ok) return;
+    const data = (await checkRes.json()) as { result?: string | null };
+    if (data.result === token) {
+      await fetch(cfg.url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${cfg.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(["DEL", fullKey]),
+        cache: "no-store",
+      });
+    }
+  } catch {
+    // TTL libera el lock si la red falla
+  }
+}
+
 export function resetNahueStateForTests() {
   globalForNahue.__nahueStore = structuredClone(initialState);
   globalForNahue.__nahueStorePath = resolveDbPath();
@@ -815,6 +907,176 @@ export function isCustomerPaused(phone: string | null | undefined): boolean {
   if (!phone) return false;
   const state = getNahueState();
   return state.pausedPhones.some((p) => phonesMatch(p, phone));
+}
+
+export function normalizeAdminPhoneDisplay(phone: string): string {
+  const clean = phone.trim().replace(/[^\d+]/g, "");
+  if (!clean) return "";
+  if (clean.startsWith("+")) return clean;
+  const digits = clean.replace(/\D/g, "");
+  return digits ? `+${digits}` : "";
+}
+
+export function buildAdminVerificationWhatsAppText(params: {
+  adminName: string;
+  businessName: string;
+  code: string;
+}): string {
+  return [
+    `¡Hola **${params.adminName}**! 👋`,
+    `Desde el Panel Web de **${params.businessName}** solicitaron activar este número como **Administrador principal**.`,
+    "",
+    `Respondé **CONFIRMAR** (o el código **${params.code}**) a este mensaje para darte poder de:`,
+    "• Subir y editar ítems del catálogo (texto o audio)",
+    "• Cambiar precios, stock y horarios",
+    "• Darle órdenes al asistente de WhatsApp",
+  ].join("\n");
+}
+
+export function requestAdminPhoneChangeVerification(params: {
+  newPhone: string;
+  requestedBy?: string;
+}): PendingAdminVerification {
+  const formatted = normalizeAdminPhoneDisplay(params.newPhone);
+  if (normalizePhoneDigits(formatted).length < 8) {
+    throw new Error("Ingresá un número de WhatsApp válido (con código de país/área).");
+  }
+  const state = getNahueState();
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const pending: PendingAdminVerification = {
+    phone: formatted,
+    code,
+    requestedAt: new Date().toISOString(),
+    requestedBy: params.requestedBy?.trim() || state.settings.adminName,
+  };
+  state.pendingAdminVerification = pending;
+  appendActivityLog({
+    channel: "web",
+    role: "admin",
+    fromPhone: formatted,
+    inputType: "text",
+    userMessage: `Solicitud de cambio de número administrador a ${formatted}`,
+    replyPreview: `Esperando confirmación por WhatsApp (código ${code})`,
+    source: "admin_mode",
+    needsHuman: false,
+  });
+  persistState(state);
+  return pending;
+}
+
+export function updatePendingAdminDeliveryStatus(params: {
+  deliveryChannel: "evolution" | "whatsapp_cloud" | "none";
+  deliveryOk: boolean;
+  deliveryDetail?: string | null;
+  sentMessageId?: string | null;
+}) {
+  const state = getNahueState();
+  if (!state.pendingAdminVerification) return;
+  state.pendingAdminVerification = {
+    ...state.pendingAdminVerification,
+    deliveryChannel: params.deliveryChannel,
+    deliveryOk: params.deliveryOk,
+    deliveryDetail: params.deliveryDetail ?? null,
+  };
+  if (params.sentMessageId) {
+    markMessageProcessed(params.sentMessageId);
+  }
+  persistState(state);
+}
+
+export function cancelPendingAdminPhoneVerification(): void {
+  const state = getNahueState();
+  if (!state.pendingAdminVerification) return;
+  state.pendingAdminVerification = null;
+  persistState(state);
+}
+
+export function isConfirmationForPendingAdmin(params: {
+  fromPhone: string;
+  text: string;
+}): boolean {
+  const state = getNahueState();
+  const pending = state.pendingAdminVerification;
+  if (!pending) return false;
+  if (!phonesMatch(params.fromPhone, pending.phone)) return false;
+
+  const normalized = params.text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[!¡?¿.,]/g, " ")
+    .trim();
+
+  if (
+    /^(?:confirmar|confirmo|si|acepto|aceptar|ok|activar|listo|soy nahuel|soy el administrador)$/.test(
+      normalized,
+    ) ||
+    /\bconfirmar\b/.test(normalized)
+  ) {
+    return true;
+  }
+
+  const digitsOnly = params.text.replace(/\D/g, "");
+  return Boolean(pending.code && digitsOnly.includes(pending.code));
+}
+
+export function confirmPendingAdminPhone(params: {
+  fromPhone: string;
+  channel?: "whatsapp" | "web";
+}): {
+  confirmed: boolean;
+  activatedPhone: string;
+  historyCode?: string;
+  reply: string;
+} {
+  const state = getNahueState();
+  const pending = state.pendingAdminVerification;
+  if (!pending || !phonesMatch(params.fromPhone, pending.phone)) {
+    return {
+      confirmed: false,
+      activatedPhone: "",
+      reply: "No hay ninguna solicitud pendiente de administrador para este número.",
+    };
+  }
+
+  const activatedPhone = normalizeAdminPhoneDisplay(pending.phone);
+  const { entry } = applyAdminOperations({
+    actorPhone: activatedPhone,
+    actorName: state.settings.adminName,
+    channel: params.channel ?? "whatsapp",
+    inputType: "text",
+    rawCommand: `confirm_admin_phone:${activatedPhone}`,
+    summary: `Confirmado ${activatedPhone} como número de Administrador (${state.settings.adminName})`,
+    operations: [{ type: "update_settings", patch: { adminPhones: [activatedPhone] } }],
+  });
+
+  state.pendingAdminVerification = null;
+  const reply = [
+    `✅ **¡Número de Administrador confirmado!**`,
+    "",
+    `A partir de ahora **${activatedPhone}** tiene permisos completos de **Administrador** en **${state.settings.businessName}**.`,
+    "Ya podés subir ítems al catálogo por texto o audio, cambiar precios/stock y darle órdenes al bot.",
+    "Escribí **/ayuda** para ver ejemplos.",
+  ].join("\n");
+
+  appendActivityLog({
+    channel: params.channel ?? "whatsapp",
+    role: "admin",
+    fromPhone: activatedPhone,
+    inputType: "text",
+    userMessage: "CONFIRMAR administrador",
+    replyPreview: reply.slice(0, 140),
+    source: "admin_mode",
+    needsHuman: false,
+  });
+  persistState(state);
+
+  return {
+    confirmed: true,
+    activatedPhone,
+    historyCode: entry?.code,
+    reply,
+  };
 }
 
 function createSnapshot(state: NahueState): StateSnapshot {
@@ -1498,6 +1760,205 @@ export function markMessageProcessed(messageId: string | null | undefined) {
   persistState(state);
 }
 
+export type ReplyTurnBlockReason =
+  | "duplicate_message"
+  | "reply_in_flight"
+  | "awaiting_counterparty_reply"
+  | "stale_inbound_message";
+
+export function normalizeInboundTimestampMs(
+  raw: number | string | null | undefined,
+): number | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const num = typeof raw === "number" ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return num < 1e12 ? Math.round(num * 1000) : Math.round(num);
+}
+
+function buildMessageFingerprint(text?: string | null): string | null {
+  const clean = (text ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  return clean ? clean.slice(0, 160) : null;
+}
+
+/**
+ * Regla anti-cascada: solo autoriza 1 respuesta de la IA cuando entra un mensaje nuevo
+ * y distinto de la otra parte; bloquea reintentos, ráfagas en vuelo y mensajes viejos/repetidos
+ * hasta que vuelva a responder el contacto.
+ */
+export async function tryClaimIncomingReplyTurn(params: {
+  phone: string;
+  messageId?: string | null;
+  messageTimestampMs?: number | null;
+  textFingerprint?: string | null;
+  lockTtlMs?: number;
+  nowMs?: number;
+}): Promise<{
+  allowed: boolean;
+  reason?: ReplyTurnBlockReason;
+  lockToken?: string;
+  previousAwaitingState?: boolean;
+}> {
+  const key = normalizePhoneDigits(params.phone) || params.phone.trim();
+  if (!key) return { allowed: false, reason: "awaiting_counterparty_reply" };
+
+  const nowMs = params.nowMs ?? Date.now();
+  const cleanMsgId = (params.messageId ?? "").trim() || null;
+  const fingerprint = buildMessageFingerprint(params.textFingerprint);
+  const state = getNahueState();
+  const thread = state.customerThreads[key];
+  const previousAwaitingState = Boolean(thread?.awaitingCounterpartyReply);
+
+  if (
+    cleanMsgId &&
+    (state.processedMessageIds.includes(cleanMsgId) ||
+      thread?.lastInboundMessageId === cleanMsgId ||
+      thread?.lastOutboundMessageId === cleanMsgId)
+  ) {
+    return { allowed: false, reason: "duplicate_message" };
+  }
+
+  if (thread?.replyInFlightUntil) {
+    const lockUntilMs = Date.parse(thread.replyInFlightUntil);
+    if (Number.isFinite(lockUntilMs) && lockUntilMs > nowMs) {
+      return { allowed: false, reason: "reply_in_flight" };
+    }
+  }
+
+  if (thread?.awaitingCounterpartyReply && !cleanMsgId) {
+    if (
+      !fingerprint ||
+      fingerprint === thread.lastInboundFingerprint ||
+      (typeof thread.lastAssistantSentAtMs === "number" &&
+        nowMs - thread.lastAssistantSentAtMs < 15000)
+    ) {
+      return { allowed: false, reason: "awaiting_counterparty_reply" };
+    }
+  }
+
+  if (
+    typeof params.messageTimestampMs === "number" &&
+    Number.isFinite(params.messageTimestampMs) &&
+    thread
+  ) {
+    if (
+      typeof thread.lastInboundAtMs === "number" &&
+      params.messageTimestampMs < thread.lastInboundAtMs
+    ) {
+      return { allowed: false, reason: "stale_inbound_message" };
+    }
+    if (
+      typeof thread.lastAssistantSentAtMs === "number" &&
+      params.messageTimestampMs < thread.lastAssistantSentAtMs - 5000
+    ) {
+      return { allowed: false, reason: "stale_inbound_message" };
+    }
+  }
+
+  const lockToken = `lock-${nowMs}-${Math.random().toString(16).slice(2, 8)}`;
+  if (cleanMsgId) {
+    const msgLockOk = await acquireRedisNxLock(`msg:${cleanMsgId}`, lockToken, 300);
+    if (!msgLockOk) {
+      return { allowed: false, reason: "duplicate_message" };
+    }
+  }
+
+  const lockTtlMs = Math.max(5000, params.lockTtlMs ?? 45000);
+  const replyLockOk = await acquireRedisNxLock(
+    `reply-lock:${key}`,
+    lockToken,
+    Math.ceil(lockTtlMs / 1000),
+  );
+  if (!replyLockOk) {
+    return { allowed: false, reason: "reply_in_flight" };
+  }
+
+  if (cleanMsgId) {
+    markMessageProcessed(cleanMsgId);
+  }
+
+  const ttlMs = Math.max(1, state.settings.autoPurgeMinutes) * 60 * 1000;
+  const existingAgeMs = thread ? nowMs - Date.parse(thread.updatedAt) : Infinity;
+  const preservedTurns =
+    thread && Number.isFinite(existingAgeMs) && existingAgeMs < ttlMs
+      ? thread.turns
+      : [];
+
+  state.customerThreads[key] = {
+    ...(thread ?? {}),
+    updatedAt: new Date(nowMs).toISOString(),
+    turns: preservedTurns,
+    awaitingCounterpartyReply: true,
+    replyInFlightUntil: new Date(nowMs + lockTtlMs).toISOString(),
+    replyLockToken: lockToken,
+    lastInboundMessageId: cleanMsgId ?? thread?.lastInboundMessageId ?? null,
+    lastInboundAtMs: params.messageTimestampMs ?? nowMs,
+    lastInboundFingerprint: fingerprint ?? thread?.lastInboundFingerprint ?? null,
+  };
+  persistState(state);
+  await flushNahueStateToCloud();
+
+  return { allowed: true, lockToken, previousAwaitingState };
+}
+
+export async function completeIncomingReplyTurn(params: {
+  phone: string;
+  lockToken?: string;
+  sentMessageId?: string | null;
+  nowMs?: number;
+}): Promise<void> {
+  const key = normalizePhoneDigits(params.phone) || params.phone.trim();
+  if (!key) return;
+  const nowMs = params.nowMs ?? Date.now();
+  const state = getNahueState();
+  const thread = state.customerThreads[key];
+  const sentId = (params.sentMessageId ?? "").trim() || null;
+
+  if (sentId) {
+    markMessageProcessed(sentId);
+  }
+
+  state.customerThreads[key] = {
+    ...(thread ?? { turns: [] }),
+    updatedAt: new Date(nowMs).toISOString(),
+    turns: thread?.turns ?? [],
+    awaitingCounterpartyReply: true,
+    replyInFlightUntil: null,
+    replyLockToken: null,
+    lastAssistantSentAtMs: nowMs,
+    lastOutboundMessageId: sentId ?? thread?.lastOutboundMessageId ?? null,
+  };
+  persistState(state);
+  await flushNahueStateToCloud();
+
+  if (params.lockToken) {
+    await releaseRedisLockIfOwned(`reply-lock:${key}`, params.lockToken);
+  }
+}
+
+export async function releaseIncomingReplyLock(params: {
+  phone: string;
+  lockToken?: string;
+  restoreAwaitingState?: boolean;
+}): Promise<void> {
+  const key = normalizePhoneDigits(params.phone) || params.phone.trim();
+  if (!key) return;
+  const state = getNahueState();
+  const thread = state.customerThreads[key];
+  if (thread && (!params.lockToken || thread.replyLockToken === params.lockToken)) {
+    state.customerThreads[key] = {
+      ...thread,
+      awaitingCounterpartyReply: params.restoreAwaitingState ?? false,
+      replyInFlightUntil: null,
+      replyLockToken: null,
+    };
+    persistState(state);
+    await flushNahueStateToCloud();
+  }
+  if (params.lockToken) {
+    await releaseRedisLockIfOwned(`reply-lock:${key}`, params.lockToken);
+  }
+}
+
 export function getCustomerThreadTurns(
   phone: string,
 ): Array<{ role: "user" | "assistant"; content: string }> {
@@ -1510,8 +1971,13 @@ export function getCustomerThreadTurns(
   const ttlMs = Math.max(1, state.settings.autoPurgeMinutes) * 60 * 1000;
   const ageMs = Date.now() - Date.parse(thread.updatedAt);
   if (!Number.isFinite(ageMs) || ageMs >= ttlMs) {
-    delete state.customerThreads[key];
-    persistState(state);
+    if (thread.turns.length > 0) {
+      state.customerThreads[key] = {
+        ...thread,
+        turns: [],
+      };
+      persistState(state);
+    }
     return [];
   }
   return thread.turns.slice(-8);
@@ -1527,6 +1993,7 @@ export function appendCustomerThreadExchange(params: {
   if (!key) return;
 
   const existing = getCustomerThreadTurns(key);
+  const currentThread = state.customerThreads[key];
   const nextTurns = [
     ...existing,
     { role: "user" as const, content: params.userText.slice(0, 800) },
@@ -1534,6 +2001,7 @@ export function appendCustomerThreadExchange(params: {
   ].slice(-10);
 
   state.customerThreads[key] = {
+    ...(currentThread ?? {}),
     updatedAt: new Date().toISOString(),
     turns: nextTurns,
   };

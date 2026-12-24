@@ -555,6 +555,7 @@ export function NahueConsole({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           customerName: customerName.trim() || undefined,
+          messageId: `web-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
           messages: nextHistory.map((m) => ({
             role: m.role,
             content: m.content,
