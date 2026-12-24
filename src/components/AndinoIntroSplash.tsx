@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 /**
  * Pantalla de carga inicial de la tienda:
- * La misma ficha 3D de Andino ocupa gran parte de la pantalla, da dos giros en 3D
+ * La misma ficha 3D de Andino ocupa el centro de la pantalla, da dos giros en 3D
  * y luego vuela suavemente directo a su lugar en la cabecera.
  */
 export function AndinoIntroSplash({
@@ -22,18 +22,6 @@ export function AndinoIntroSplash({
   const cardWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-    if (prefersReduced) {
-      const reducedTimer = window.setTimeout(() => {
-        setPhase("done");
-        onStageChange("done");
-      }, 0);
-      return () => window.clearTimeout(reducedTimer);
-    }
-
     const spinTimer = window.setTimeout(() => {
       const targetRect = targetRef.current?.getBoundingClientRect();
       const cardRect = cardWrapRef.current?.getBoundingClientRect();
@@ -53,12 +41,12 @@ export function AndinoIntroSplash({
 
       setPhase("dock");
       onStageChange("docking");
-    }, 880);
+    }, 1050);
 
     const doneTimer = window.setTimeout(() => {
       setPhase("done");
       onStageChange("done");
-    }, 1500);
+    }, 1720);
 
     return () => {
       window.clearTimeout(spinTimer);
@@ -81,14 +69,14 @@ export function AndinoIntroSplash({
       role="status"
       aria-label="Cargando Tienda Andino"
       onClick={skipIntro}
-      className={`fixed inset-0 z-50 flex items-center justify-center ${
+      className={`fixed inset-0 z-[9999] flex h-dvh w-screen items-center justify-center ${
         phase === "dock" ? "pointer-events-none" : "cursor-pointer"
       }`}
     >
       {/* Fondo de pantalla de carga que se disuelve al acoplar */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 bg-[#07151C] transition-opacity duration-500 ease-out"
+        className="fixed inset-0 h-dvh w-screen bg-[#07151C] transition-opacity duration-500 ease-out"
         style={{
           opacity: phase === "dock" ? 0 : 0.98,
         }}
@@ -107,7 +95,7 @@ export function AndinoIntroSplash({
               : "translate3d(0px, 0px, 0px) scale(1)",
           transition:
             phase === "dock"
-              ? "transform 600ms cubic-bezier(0.22, 1, 0.36, 1)"
+              ? "transform 640ms cubic-bezier(0.22, 1, 0.36, 1)"
               : undefined,
         }}
       >
@@ -154,8 +142,8 @@ export function AndinoIntroSplash({
             <Image
               src="/andino-emblem.jpg"
               alt="Emblema Andino"
-              width={420}
-              height={420}
+              width={520}
+              height={520}
               priority
               className="h-full w-full scale-110 object-cover"
             />
