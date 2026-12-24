@@ -177,6 +177,9 @@ export interface NahueSettings {
   clubEnabled: boolean;
   clubDropTitle: string;
   clubEarlyAccessHours: number;
+  aboutUsText: string;
+  instagramHandle: string;
+  instagramUrl: string;
 }
 
 export type AdminOperation =
@@ -405,6 +408,10 @@ const initialState: NahueState = {
     clubEnabled: true,
     clubDropTitle: "Colección Cordillera — Drop Limitado",
     clubEarlyAccessHours: 48,
+    aboutUsText:
+      "Somos ANDINO JUJUY — tradición y calidad en cada pieza desde el norte argentino para todo el país y el mundo. Elaboramos sombreros artesanales hechos a mano y somos proveedores de fieltros y campanas para sombrerería en 100% lana de oveja (200 g) y pelo de conejo (180 g). Cada pieza atraviesa nuestro oficio paso a paso de vapor, horma, film y presión, acompañando tanto a compradores unitarios como a más de 60 talleres, locales y revendedores mayoristas.",
+    instagramHandle: "@andino.jujuy",
+    instagramUrl: "https://www.instagram.com/andino.jujuy",
   },
   billing: {
     budgetUsd: 5,
@@ -426,13 +433,17 @@ const initialState: NahueState = {
         "oveja",
         "conejo",
         "pelo",
+        "fieltro",
+        "campana",
+        "campanas",
+        "gramaje",
         "artesanal",
         "hecho a mano",
         "calidad",
       ],
-      question: "¿De qué material están hechos los sombreros?",
+      question: "¿De qué material están hechos los sombreros y fieltros?",
       answer:
-        "Todos los sombreros de Andino están hechos a mano de forma artesanal, 100% con lana de oveja y pelo de conejo seleccionados.",
+        "Todos los sombreros y campanas/fieltros de Andino Jujuy están elaborados artesanalmente a mano en 100% lana de oveja (200 g) y pelo de conejo (180 g), con proceso de vapor, horma, film y presión.",
       active: true,
     },
     {
@@ -445,10 +456,21 @@ const initialState: NahueState = {
     },
     {
       id: "faq-envios",
-      keywords: ["envio", "envío", "entrega", "demora", "despacho", "llega"],
+      keywords: [
+        "envio",
+        "envío",
+        "entrega",
+        "demora",
+        "despacho",
+        "llega",
+        "exterior",
+        "internacional",
+        "exportacion",
+        "exportación",
+      ],
       question: "¿Cómo funcionan los envíos y entregas?",
       answer:
-        "Hacemos envíos a todo el país con seguimiento y embalaje reforzado para que cada sombrero llegue impecable.",
+        "Hacemos envíos a toda la Argentina con seguimiento y embalaje reforzado, y también respondemos consultas por envíos internacionales y exportación al exterior.",
       active: true,
     },
     {

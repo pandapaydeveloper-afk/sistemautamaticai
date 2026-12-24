@@ -270,6 +270,9 @@ export function StoreAdminSection({
             transferHolder: settings.transferHolder,
             shippingFlatFee: settings.shippingFlatFee,
             freeShippingThreshold: settings.freeShippingThreshold,
+            aboutUsText: settings.aboutUsText,
+            instagramHandle: settings.instagramHandle,
+            instagramUrl: settings.instagramUrl,
           },
         }),
       });
@@ -770,6 +773,56 @@ export function StoreAdminSection({
                 className="w-full rounded-xl border border-white/15 bg-[#0B1F28] px-3 py-2 text-xs text-[#FAF4EE]"
               />
             </label>
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-white/10 bg-[#0B1F28]/65 p-3.5">
+            <p className="text-[11px] font-extrabold text-[#F5A07C] uppercase">
+              Identidad &amp; Quiénes somos (Tienda + Bot IA)
+            </p>
+            <label className="block space-y-1 text-xs text-[#C7D6DC]">
+              <span>Texto Quiénes somos en /tienda</span>
+              <textarea
+                rows={3}
+                value={settings.aboutUsText}
+                onChange={(e) =>
+                  onSettingsChange({
+                    ...settings,
+                    aboutUsText: e.target.value,
+                  })
+                }
+                className="w-full rounded-xl border border-white/15 bg-[#07151C] px-3 py-2 text-xs text-[#FAF4EE]"
+              />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-xs text-[#C7D6DC]">
+                <span>Usuario Instagram</span>
+                <input
+                  type="text"
+                  value={settings.instagramHandle}
+                  onChange={(e) =>
+                    onSettingsChange({
+                      ...settings,
+                      instagramHandle: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#07151C] px-3 py-2 text-xs text-[#FAF4EE]"
+                />
+              </label>
+              <label className="space-y-1 text-xs text-[#C7D6DC]">
+                <span>Link de Instagram</span>
+                <input
+                  type="url"
+                  value={settings.instagramUrl}
+                  onChange={(e) =>
+                    onSettingsChange({
+                      ...settings,
+                      instagramUrl: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#07151C] px-3 py-2 font-mono text-xs text-[#FAF4EE]"
+                />
+              </label>
+            </div>
           </div>
 
           <button

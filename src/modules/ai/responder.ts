@@ -596,6 +596,8 @@ export async function generateNahueReply(params: {
       : "Club Andino inactivo.";
 
   const systemInstruction = `Sos ${params.settings.assistantName}, el asistente oficial de ventas y atención de ${params.settings.businessName}.
+Identidad / Quiénes somos (${params.settings.instagramHandle} — ${params.settings.instagramUrl}): ${params.settings.aboutUsText}
+Oficio y materias primas oficiales: 100% lana de oveja (200 g) y pelo de conejo (180 g), sombreros terminados y fieltros/campanas para sombrerería, con envíos a toda Argentina y consultas al exterior.
 Horario vigente del negocio: ${params.settings.businessHours}
 Tono requerido: ${params.settings.tone}.
 Reglas: ${params.settings.systemRules}

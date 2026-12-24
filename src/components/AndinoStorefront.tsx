@@ -605,6 +605,78 @@ export function AndinoStorefront({
                   })}
                 </div>
               )}
+
+              {/* Sección Quiénes somos — Identidad real de @andino.jujuy debajo de los productos */}
+              <section className="mt-8 space-y-5 rounded-3xl border border-white/12 bg-[#133442]/82 p-6 backdrop-blur-md sm:p-8">
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-5">
+                  <div className="max-w-2xl space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F08A60]/40 bg-[#F08A60]/15 px-3 py-1 text-[10px] font-extrabold tracking-widest text-[#F5A07C] uppercase">
+                        Quiénes somos • Regionales del Norte 🇦🇷
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-[10px] font-bold text-sky-200">
+                        ✓ Cuenta verificada {initialSettings.instagramHandle || "@andino.jujuy"}
+                      </span>
+                    </div>
+                    <h2 className="text-xl font-light tracking-wide text-[#FAF4EE] sm:text-2xl">
+                      {initialSettings.businessName} Jujuy — Tradición y calidad en cada pieza
+                    </h2>
+                    <p className="text-xs leading-relaxed text-[#D7E2E6] sm:text-sm">
+                      {initialSettings.aboutUsText}
+                    </p>
+                  </div>
+
+                  {initialSettings.instagramUrl && (
+                    <a
+                      href={initialSettings.instagramUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex shrink-0 items-center gap-2 rounded-2xl border border-pink-400/40 bg-gradient-to-r from-pink-500/20 via-[#F08A60]/20 to-amber-400/20 px-4 py-2.5 text-xs font-bold text-[#FAF4EE] transition hover:border-pink-300/70 hover:brightness-110"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                        className="h-4 w-4 fill-none stroke-current"
+                        strokeWidth="2"
+                      >
+                        <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                      </svg>
+                      <span>Ver {initialSettings.instagramHandle || "@andino.jujuy"} ↗</span>
+                    </a>
+                  )}
+                </div>
+
+                <div className="grid gap-3.5 md:grid-cols-3">
+                  <div className="rounded-2xl border border-white/10 bg-[#0B1F28]/70 p-4">
+                    <p className="text-[11px] font-extrabold tracking-wider text-[#F5A07C] uppercase">
+                      Materias Primas Oficiales
+                    </p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#C7D6DC]">
+                      Fieltros y sombreros terminados en <strong className="text-[#FAF4EE]">100% lana de oveja (200 g)</strong> y <strong className="text-[#FAF4EE]">pelo de conejo (180 g)</strong>, elegidos por durabilidad, estructura y terminación artesanal.
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-white/10 bg-[#0B1F28]/70 p-4">
+                    <p className="text-[11px] font-extrabold tracking-wider text-cyan-200 uppercase">
+                      Oficio del Sombrerero
+                    </p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#C7D6DC]">
+                      Proceso tradicional paso a paso (<strong className="text-[#FAF4EE]">01 Vapor · 02 Horma · 03 Film · 04 Presión</strong>) desde Jujuy y Purmamarca, cuidando cada ala y copa.
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-white/10 bg-[#0B1F28]/70 p-4">
+                    <p className="text-[11px] font-extrabold tracking-wider text-emerald-200 uppercase">
+                      Desde Argentina al Mundo
+                    </p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#C7D6DC]">
+                      Más de <strong className="text-[#FAF4EE]">60 clientes mayoristas</strong> y emprendedores nos eligen. Sin mínimos imposibles, con envíos a todo el país y consultas por exportación.
+                    </p>
+                  </div>
+                </div>
+              </section>
             </section>
           )}
 
